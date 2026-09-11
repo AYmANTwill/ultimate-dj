@@ -617,6 +617,26 @@ def test_edition_defaults_to_full():
     assert "Download" in ed.LITE_PAGES and "Library" in ed.LITE_PAGES
 
 
+def test_build_set_filename_embeds_date_and_numerates():
+    from app.engine.set_recorder import build_set_filename
+    iso = "2026-09-11T21:40:03Z"
+    # date always embedded, name slugged
+    assert build_set_filename("Rap FR", iso, []) == "Rap-FR_2026-09-11.json"
+    # same-day collisions get _2, _3…
+    have = ["Rap-FR_2026-09-11.json"]
+    assert build_set_filename("Rap FR", iso, have) \
+        == "Rap-FR_2026-09-11_2.json"
+    have.append("Rap-FR_2026-09-11_2.json")
+    assert build_set_filename("Rap FR", iso, have) \
+        == "Rap-FR_2026-09-11_3.json"
+    # empty name → 'set'
+    assert build_set_filename("", iso, []) == "set_2026-09-11.json"
+    # missing/short date → falls back to today's ISO date (10 chars)
+    out = build_set_filename("x", "", [])
+    assert out.startswith("x_") and out.endswith(".json")
+    assert len(out) == len("x_2026-09-11.json")
+
+
 def test_deezer_url_parsing_and_track_shape():
     from app.engine import deezer
     assert deezer.url_id("https://www.deezer.com/en/track/3135556") \

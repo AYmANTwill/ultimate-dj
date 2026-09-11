@@ -198,3 +198,25 @@ class SetRecorder:
 
 def _clean(title: str) -> str:
     return _EXT_RE.sub("", title or "").strip()
+
+
+def build_set_filename(name: str, date_iso: str,
+                       existing: list[str] | set[str]) -> str:
+    """`<slug>_<YYYY-MM-DD>[_N].json`. The date is always embedded; a
+    numeration suffix (_2, _3…) is added when a set with the same name
+    was already saved that day. ``existing`` is the filenames already in
+    the target folder."""
+    slug = re.sub(r"[^0-9A-Za-z_-]+", "-", (name or "").strip()).strip("-")
+    slug = slug or "set"
+    date = (date_iso or "")[:10]
+    if len(date) != 10:
+        from datetime import date as _date
+        date = _date.today().isoformat()
+    base = f"{slug}_{date}"
+    have = set(existing)
+    if f"{base}.json" not in have:
+        return f"{base}.json"
+    n = 2
+    while f"{base}_{n}.json" in have:
+        n += 1
+    return f"{base}_{n}.json"
