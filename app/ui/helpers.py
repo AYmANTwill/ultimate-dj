@@ -163,6 +163,63 @@ class UiThrottle:
             pass
 
 
+# ── Modal sizing / centering ───────────────────────────────────────
+
+
+def center_modal(win, parent, *, rel_w: float = 0.6, rel_h: float = 0.7,
+                 min_w: int = 360, min_h: int = 280,
+                 max_w: int | None = None, max_h: int | None = None,
+                 margin: int = 80) -> tuple[int, int]:
+    """Size a Toplevel *relative to the current app window* and center it
+    over that window.
+
+    Fixes the two long-standing modal problems: windows opened wherever
+    Tk felt like (never centered) and at hard-coded pixel sizes that
+    ignored the app's actual size. The width/height become a fraction
+    (``rel_w``/``rel_h``) of the app window, clamped to ``[min, max]`` and
+    to the screen work-area (minus ``margin``), then the window is placed
+    at the app's centre. Returns the final ``(w, h)``.
+
+    Call once, right after ``transient(...)``; the size is explicit so it
+    does not depend on the content being built yet.
+    """
+    try:
+        top = parent.winfo_toplevel()
+        top.update_idletasks()
+        aw, ah = top.winfo_width(), top.winfo_height()
+        ax, ay = top.winfo_rootx(), top.winfo_rooty()
+    except Exception:
+        aw = ah = ax = ay = 0
+
+    sw, sh = win.winfo_screenwidth(), win.winfo_screenheight()
+    # App window not realised yet → fall back to the screen.
+    if aw < 200 or ah < 200:
+        aw, ah, ax, ay = sw, sh, 0, 0
+
+    w = max(min_w, int(aw * rel_w))
+    h = max(min_h, int(ah * rel_h))
+    if max_w:
+        w = min(max_w, w)
+    if max_h:
+        h = min(max_h, h)
+    # Never bigger than the screen (leave a margin for taskbar/title bar).
+    w = max(min_w, min(w, sw - margin))
+    h = max(min_h, min(h, sh - margin))
+
+    x = ax + (aw - w) // 2
+    y = ay + (ah - h) // 2
+    # Keep fully on-screen.
+    x = max(0, min(x, sw - w))
+    y = max(0, min(y, sh - h))
+
+    win.geometry(f"{w}x{h}+{x}+{y}")
+    try:
+        win.minsize(min_w, min_h)
+    except Exception:
+        pass
+    return w, h
+
+
 # ── Dialog helpers ─────────────────────────────────────────────────
 
 

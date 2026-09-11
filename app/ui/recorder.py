@@ -16,6 +16,7 @@ import customtkinter as ctk
 from app.config import COLORS, DATA_DIR, load_config, save_config
 from app.engine import midi_recorder as mr
 from app.engine.set_recorder import SetRecorder, build_set_filename
+from app.ui.helpers import center_modal
 
 _FOLDER_KEY = "recorded_sets_folder"
 
@@ -224,7 +225,6 @@ class _SaveDialog(ctk.CTkToplevel):
         self.result: dict | None = None
         self._folder = folder
         self._started_at = started_at
-        self.geometry("580x300")
         self.configure(fg_color=COLORS["bg_dark"])
 
         ctk.CTkLabel(self, text="Sauvegarder ce set ?",
@@ -274,6 +274,8 @@ class _SaveDialog(ctk.CTkToplevel):
 
         self._update_preview()
         self.transient(parent)
+        center_modal(self, parent, rel_w=0.5, rel_h=0.44,
+                     min_w=460, min_h=300, max_w=700, max_h=420)
         self.grab_set()
         self._name.focus_set()
 

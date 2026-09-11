@@ -16,7 +16,7 @@ from app.config import COLORS, load_config
 from app.engine import deezer, downloader, spotify
 from app.logger import log_error, log_info
 from app.ui.fastlist import FastList
-from app.ui.helpers import UiThrottle, font
+from app.ui.helpers import UiThrottle, center_modal, font
 
 
 class FolderBrowser(ctk.CTkFrame):
@@ -821,15 +821,22 @@ class DownloadPage(ctk.CTkFrame):
 
     def _ask_track_selection(self, playlist_name: str, tracks: list[dict],
                               sel: dict, ev) -> None:
-        """Modal listing the to-download tracks with checkboxes (all on)
-        so the user can trim a 100+-song playlist before anything hits
-        yt-dlp. Sets sel['selected'] (list, or None on cancel) and
-        signals the worker via Event."""
+        """Modal listing the to-download tracks so the user can trim a
+        100+-song playlist before anything hits yt-dlp.
+
+        Approach A (fast): a virtualised ttk.Treeview (FastList) with a
+        clickable ☑/☐ column instead of one heavy CTkCheckBox per track —
+        opens instantly even for 500+ tracks. Selection state lives in
+        ``sel_state`` keyed by the track's stable index, so filtering
+        (which re-renders only the visible subset) never loses ticks.
+        Sets sel['selected'] (list, or None on cancel) and signals the
+        worker via Event."""
         win = ctk.CTkToplevel(self)
         win.title("Choisir les tracks à télécharger")
-        win.geometry("640x600")
         win.configure(fg_color=COLORS["bg_dark"])
         win.transient(self.winfo_toplevel())
+        center_modal(win, self, rel_w=0.6, rel_h=0.82,
+                     min_w=520, min_h=420, max_w=900, max_h=920)
         try:
             win.grab_set()
         except Exception:
@@ -842,7 +849,11 @@ class DownloadPage(ctk.CTkFrame):
         ).pack(anchor="w", padx=20, pady=(18, 2))
         count_lbl = ctk.CTkLabel(
             win, text="", font=font(11), text_color=COLORS["text_dim"])
-        count_lbl.pack(anchor="w", padx=20, pady=(0, 8))
+        count_lbl.pack(anchor="w", padx=20, pady=(0, 4))
+        ctk.CTkLabel(
+            win, text="Clique une ligne pour la cocher / décocher.",
+            font=font(10), text_color=COLORS["text_dim"]
+        ).pack(anchor="w", padx=20, pady=(0, 8))
 
         top_bar = ctk.CTkFrame(win, fg_color="transparent")
         top_bar.pack(fill="x", padx=20, pady=(0, 6))
@@ -852,63 +863,91 @@ class DownloadPage(ctk.CTkFrame):
             text_color=COLORS["text"])
         filter_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
 
-        rows: list[tuple[dict, object, object]] = []   # (track, var, widget)
+        # Selection state keyed by stable track index (survives filtering).
+        sel_state: dict[int, bool] = {i: True for i in range(len(tracks))}
+        iid_to_idx: dict[str, int] = {}
+
+        table = FastList(
+            win,
+            [("chk",    "",        44),
+             ("n",      "#",       48),
+             ("title",  "Title",  340),
+             ("artist", "Artist", 220),
+             ("dur",    "Time",    70)],
+            sortable=False,
+            height=16,
+        )
+        table.pack(fill="both", expand=True, padx=20, pady=(0, 10))
+        table.tree.column("chk", anchor="center")
+
+        def _row(i: int) -> tuple:
+            t = tracks[i]
+            dur = spotify.format_duration(t.get("duration", 0))
+            glyph = "☑" if sel_state.get(i) else "☐"
+            return (glyph, str(i + 1),
+                    (t.get("title", "?") or "?")[:80],
+                    (t.get("artist", "?") or "?")[:50], dur)
+
+        def _visible_indices() -> list[int]:
+            q = filter_entry.get().strip().lower()
+            if not q:
+                return list(range(len(tracks)))
+            out = []
+            for i, t in enumerate(tracks):
+                hay = f"{t.get('artist', '')} {t.get('title', '')}".lower()
+                if q in hay:
+                    out.append(i)
+            return out
 
         def _refresh_count():
-            n = sum(1 for _t, v, _w in rows if v.get())
-            count_lbl.configure(
-                text=f"{n} / {len(tracks)} sélectionnés")
+            n = sum(1 for v in sel_state.values() if v)
+            count_lbl.configure(text=f"{n} / {len(tracks)} sélectionnés")
             try:
-                go_btn.configure(
-                    text=f"Télécharger {n}",
-                    state="normal" if n else "disabled")
+                go_btn.configure(text=f"Télécharger {n}",
+                                 state="normal" if n else "disabled")
             except Exception:
                 pass
 
-        def _set_all(value: bool):
-            for _t, v, _w in rows:
-                v.set(value)
+        def _render():
+            idxs = _visible_indices()
+            table.set_rows([_row(i) for i in idxs])
+            iid_to_idx.clear()
+            for iid, i in zip(table.tree.get_children(""), idxs):
+                iid_to_idx[iid] = i
             _refresh_count()
+
+        def _toggle(iid: str):
+            i = iid_to_idx.get(iid)
+            if i is None:
+                return
+            sel_state[i] = not sel_state.get(i, False)
+            table.update_row(iid, _row(i))
+            _refresh_count()
+
+        def _on_click(event):
+            iid = table.tree.identify_row(event.y)
+            if iid:
+                _toggle(iid)
+            return "break"     # click = toggle, never a drag-select
+        table.tree.bind("<Button-1>", _on_click)
+
+        def _set_visible(value: bool):
+            for i in _visible_indices():
+                sel_state[i] = value
+            _render()
 
         ctk.CTkButton(
             top_bar, text="Tout", width=60, height=28, font=font(11),
             fg_color=COLORS["bg_card"], hover_color=COLORS["bg_input"],
             text_color=COLORS["text"],
-            command=lambda: _set_all(True)).pack(side="left", padx=2)
+            command=lambda: _set_visible(True)).pack(side="left", padx=2)
         ctk.CTkButton(
             top_bar, text="Rien", width=60, height=28, font=font(11),
             fg_color=COLORS["bg_card"], hover_color=COLORS["bg_input"],
             text_color=COLORS["text"],
-            command=lambda: _set_all(False)).pack(side="left", padx=2)
+            command=lambda: _set_visible(False)).pack(side="left", padx=2)
 
-        scroll = ctk.CTkScrollableFrame(
-            win, fg_color=COLORS["bg_card"], corner_radius=10)
-        scroll.pack(fill="both", expand=True, padx=20, pady=(0, 10))
-
-        for i, t in enumerate(tracks, 1):
-            var = ctk.BooleanVar(value=True)
-            dur = spotify.format_duration(t.get("duration", 0))
-            cb = ctk.CTkCheckBox(
-                scroll,
-                text=f"{i:>3}.  {t.get('artist', '?')[:32]} — "
-                     f"{t.get('title', '?')[:48]}   ({dur})",
-                variable=var, font=font(11),
-                text_color=COLORS["text"],
-                checkbox_height=16, checkbox_width=16,
-                fg_color=COLORS["accent"],
-                command=_refresh_count)
-            cb.pack(anchor="w", padx=8, pady=1)
-            rows.append((t, var, cb))
-
-        def _apply_filter(*_):
-            q = filter_entry.get().strip().lower()
-            for t, _v, w in rows:
-                hay = f"{t.get('artist', '')} {t.get('title', '')}".lower()
-                if not q or q in hay:
-                    w.pack(anchor="w", padx=8, pady=1)
-                else:
-                    w.pack_forget()
-        filter_entry.bind("<KeyRelease>", _apply_filter)
+        filter_entry.bind("<KeyRelease>", lambda _e: _render())
 
         bar = ctk.CTkFrame(win, fg_color="transparent")
         bar.pack(fill="x", padx=20, pady=(0, 16), side="bottom")
@@ -919,7 +958,8 @@ class DownloadPage(ctk.CTkFrame):
             win.destroy()
 
         def _go():
-            sel["selected"] = [t for t, v, _w in rows if v.get()]
+            sel["selected"] = [tracks[i] for i in range(len(tracks))
+                               if sel_state.get(i)]
             ev.set()
             win.destroy()
 
@@ -936,7 +976,7 @@ class DownloadPage(ctk.CTkFrame):
         )
         go_btn.pack(side="right", padx=4)
         win.protocol("WM_DELETE_WINDOW", _cancel)
-        _refresh_count()
+        _render()
 
     def _ask_resync(self, playlist_name: str, diff: dict,
                      decision: dict, ev, *, bootstrapped: bool = False) -> None:
@@ -944,9 +984,10 @@ class DownloadPage(ctk.CTkFrame):
         ``decision`` in place and signals the worker via Event."""
         win = ctk.CTkToplevel(self)
         win.title("Resynchroniser la playlist")
-        win.geometry("560x440")
         win.configure(fg_color=COLORS["bg_dark"])
         win.transient(self.winfo_toplevel())
+        center_modal(win, self, rel_w=0.5, rel_h=0.62,
+                     min_w=480, min_h=400, max_w=680, max_h=640)
         try:
             win.grab_set()
         except Exception:
