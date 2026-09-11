@@ -287,9 +287,11 @@ class SetlistPage(ctk.CTkFrame):
 
         win = ctk.CTkToplevel(self)
         win.title("Charger un setlist")
-        win.geometry("520x420")
         win.configure(fg_color=COLORS["bg_dark"])
         win.transient(self.winfo_toplevel())
+        from app.ui.helpers import center_modal
+        center_modal(win, self, rel_w=0.45, rel_h=0.58,
+                     min_w=480, min_h=400, max_w=680, max_h=600)
         try:
             win.grab_set()
         except Exception:

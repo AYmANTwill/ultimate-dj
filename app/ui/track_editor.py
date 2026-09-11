@@ -27,7 +27,7 @@ from app.engine.library import (
     get_connection, set_rating, set_genre, set_tags,
     override_bpm, set_cue_points, get_cue_points,
 )
-from app.ui.helpers import font
+from app.ui.helpers import center_modal, font
 
 
 class TrackEditor(ctk.CTkToplevel):
@@ -36,9 +36,10 @@ class TrackEditor(ctk.CTkToplevel):
     def __init__(self, parent, track: dict, *, on_save=None, deck: str = "A"):
         super().__init__(parent)
         self.title(f"Track — {(track.get('title') or '?')[:50]}")
-        self.geometry("980x780")
         self.configure(fg_color=COLORS["bg_dark"])
         self.transient(parent)
+        center_modal(self, parent, rel_w=0.78, rel_h=0.88,
+                     min_w=820, min_h=640, max_w=1200, max_h=1000)
         try:
             self.grab_set()
         except Exception:

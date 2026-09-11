@@ -225,9 +225,11 @@ class MaintenanceMixin:
         win = ctk.CTkToplevel(self)
         win.title("Journal — messages & erreurs"
                   + (f" ({level})" if level else ""))
-        win.geometry("940x560")
         win.configure(fg_color=COLORS["bg_dark"])
         win.transient(self.winfo_toplevel())
+        from app.ui.helpers import center_modal
+        center_modal(win, self, rel_w=0.72, rel_h=0.7,
+                     min_w=760, min_h=520, max_w=1180, max_h=820)
 
         txt = tk.Text(
             win, bg=COLORS["bg_card"], fg=COLORS["text"],
@@ -275,9 +277,11 @@ class MaintenanceMixin:
 
         win = ctk.CTkToplevel(self)
         win.title("Historique des réparations")
-        win.geometry("780x520")
         win.configure(fg_color=COLORS["bg_dark"])
         win.transient(self.winfo_toplevel())
+        from app.ui.helpers import center_modal
+        center_modal(win, self, rel_w=0.62, rel_h=0.66,
+                     min_w=700, min_h=480, max_w=1000, max_h=760)
 
         ctk.CTkLabel(
             win, text="Historique des réparations",

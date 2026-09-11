@@ -32,9 +32,10 @@ class ExportDialog(ctk.CTkToplevel):
                  default_name: str = "Ultimate DJ"):
         super().__init__(parent)
         self.title("Exporter")
-        self.geometry("420x260")
         self.configure(fg_color=COLORS["bg_dark"])
         self.transient(parent)
+        helpers.center_modal(self, parent, rel_w=0.4, rel_h=0.36,
+                             min_w=420, min_h=260, max_w=560, max_h=360)
         try:
             self.grab_set()
         except Exception:

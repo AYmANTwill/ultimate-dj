@@ -38,9 +38,10 @@ class DuplicatesWindow(ctk.CTkToplevel):
     def __init__(self, parent):
         super().__init__(parent)
         self.title("Gestion des doublons")
-        self.geometry("960x640")
         self.configure(fg_color=COLORS["bg_dark"])
         self.transient(parent)
+        helpers.center_modal(self, parent, rel_w=0.75, rel_h=0.8,
+                             min_w=820, min_h=560, max_w=1280, max_h=940)
         try:
             self.grab_set()
         except Exception:
