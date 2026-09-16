@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from app.engine import deezer, spotify
 from app.logger import log_warning
@@ -76,9 +77,15 @@ def search(query: str, *, limit: int = 25) -> list[dict]:
     if not query:
         return []
 
+    # Query both sources in parallel — independent network I/O, so this
+    # roughly halves latency vs. calling them one after the other.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_sp = pool.submit(_spotify_hits, query, _PER_SOURCE)
+        f_dz = pool.submit(_deezer_hits, query, _PER_SOURCE)
+        sources = (("spotify", f_sp.result()), ("deezer", f_dz.result()))
+
     groups: dict[str, dict] = {}
-    for source, hits in (("spotify", _spotify_hits(query, _PER_SOURCE)),
-                         ("deezer", _deezer_hits(query, _PER_SOURCE))):
+    for source, hits in sources:
         for pos, it in enumerate(hits):
             title = (it.get("title") or "").strip()
             artist = (it.get("artist") or "").strip()
