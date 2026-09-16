@@ -13,7 +13,7 @@ import customtkinter as ctk
 from tkinter import filedialog, simpledialog
 
 from app.config import COLORS, load_config
-from app.engine import deezer, downloader, spotify
+from app.engine import deezer, downloader, music_search, spotify
 from app.logger import log_error, log_info
 from app.ui.fastlist import FastList
 from app.ui.helpers import UiThrottle, center_modal, font
@@ -229,6 +229,28 @@ class DownloadPage(ctk.CTkFrame):
             text_color=COLORS["text"], font=ctk.CTkFont(size=11),
             command=self._paste_clipboard).pack(side="left")
 
+        # Keyword-search row — type a title/artist, get suggestions and
+        # download directly (Spotify + Deezer, typo-tolerant).
+        search_row = ctk.CTkFrame(card, fg_color="transparent")
+        search_row.pack(fill="x", padx=14, pady=(0, 6))
+        ctk.CTkLabel(search_row, text="🔎", width=46,
+                     font=ctk.CTkFont(size=15)).pack(side="left")
+        self._search_entry = ctk.CTkEntry(
+            search_row,
+            placeholder_text="Cherche un titre ou un artiste "
+                             "(ex. one more time)…",
+            height=36, font=ctk.CTkFont(size=12),
+            fg_color=COLORS["bg_input"], border_color=COLORS["accent"],
+            text_color=COLORS["text"])
+        self._search_entry.pack(side="left", fill="x", expand=True,
+                                padx=(0, 6))
+        self._search_entry.bind("<Return>", lambda _e: self._start_search())
+        ctk.CTkButton(
+            search_row, text="Rechercher", width=110, height=34,
+            fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"],
+            text_color=COLORS["bg_dark"], font=font(12, "bold"),
+            command=self._start_search).pack(side="left")
+
         # Format / quality / actions row
         ctrl = ctk.CTkFrame(card, fg_color="transparent")
         ctrl.pack(fill="x", padx=14, pady=(0, 12))
@@ -409,6 +431,194 @@ class DownloadPage(ctk.CTkFrame):
         if txt:
             self.url_entry.delete(0, "end")
             self.url_entry.insert(0, txt.strip())
+
+    # ── Keyword search (Spotify + Deezer) ─────────────────────
+
+    def _start_search(self):
+        q = self._search_entry.get().strip()
+        if not q:
+            self._set_status("Tape un titre ou un artiste à chercher",
+                             "warning")
+            return
+        self._set_status(f"Recherche « {q[:40]} »…")
+        threading.Thread(target=self._run_search, args=(q,),
+                         daemon=True).start()
+
+    def _run_search(self, q):
+        try:
+            results = music_search.search(q, limit=30)
+        except Exception as e:
+            log_error("music_search failed", e)
+            results = []
+        self.after(0, lambda: self._show_search_results(q, results))
+
+    def _show_search_results(self, q, results):
+        """Render the search hits in the preview area as a checkable
+        FastList (same fast ☑/☐ pattern as the playlist selector); the
+        user ticks the ones to grab and hits Télécharger."""
+        if not results:
+            self._set_status(f"Aucun résultat pour « {q[:40]} »", "warning")
+            return
+        for w in self.preview_frame.winfo_children():
+            try:
+                if w is self._browser_panel:
+                    w.pack_forget()
+                else:
+                    w.destroy()
+            except Exception:
+                pass
+
+        hdr = ctk.CTkFrame(self.preview_frame, fg_color="transparent")
+        hdr.pack(fill="x", padx=16, pady=(10, 4))
+        ctk.CTkButton(
+            hdr, text="← Browser", width=90, height=24, font=font(11),
+            fg_color=COLORS["bg_input"], hover_color=COLORS["accent"],
+            text_color=COLORS["text"],
+            command=self._show_placeholder).pack(side="left", padx=(0, 8))
+        ctk.CTkLabel(hdr, text=f"Résultats : « {q[:38]} »",
+                     font=font(15, "bold"),
+                     text_color=COLORS["accent"]).pack(side="left")
+        dl_btn = ctk.CTkButton(
+            hdr, text="⬇ Télécharger", width=160, height=28,
+            font=font(12, "bold"), fg_color=COLORS["accent"],
+            hover_color=COLORS["accent_hover"], text_color=COLORS["bg_dark"],
+            state="disabled")
+        dl_btn.pack(side="right", padx=4)
+
+        sel_state: dict[int, bool] = {i: False for i in range(len(results))}
+        iid_to_idx: dict[str, int] = {}
+        table = FastList(
+            self.preview_frame,
+            [("chk",    "",         44),
+             ("src",    "src",      54),
+             ("title",  "Titre",   320),
+             ("artist", "Artiste", 200),
+             ("dur",    "Durée",    70)],
+            sortable=False, height=14)
+        table.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        table.tree.column("chk", anchor="center")
+        table.tree.column("src", anchor="center")
+
+        src_tag = {"both": "S+D", "spotify": "S", "deezer": "D"}
+
+        def _row(i):
+            r = results[i]
+            glyph = "☑" if sel_state.get(i) else "☐"
+            return (glyph, src_tag.get(r["source"], ""),
+                    (r.get("title") or "?")[:80],
+                    (r.get("artist") or "?")[:50],
+                    spotify.format_duration(r.get("duration", 0)))
+
+        def _refresh():
+            n = sum(1 for v in sel_state.values() if v)
+            dl_btn.configure(
+                text=f"⬇ Télécharger {n}" if n else "⬇ Télécharger",
+                state="normal" if n else "disabled")
+
+        def _render():
+            table.set_rows([_row(i) for i in range(len(results))])
+            iid_to_idx.clear()
+            for iid, i in zip(table.tree.get_children(""),
+                              range(len(results))):
+                iid_to_idx[iid] = i
+            _refresh()
+
+        def _toggle(iid):
+            i = iid_to_idx.get(iid)
+            if i is None:
+                return
+            sel_state[i] = not sel_state.get(i, False)
+            table.update_row(iid, _row(i))
+            _refresh()
+
+        def _on_click(event):
+            iid = table.tree.identify_row(event.y)
+            if iid:
+                _toggle(iid)
+            return "break"
+        table.tree.bind("<Button-1>", _on_click)
+
+        def _go():
+            chosen = [results[i] for i in range(len(results))
+                      if sel_state.get(i)]
+            if chosen:
+                self._download_tracks("Recherche", chosen)
+        dl_btn.configure(command=_go)
+
+        _render()
+        self._set_status(
+            f"{len(results)} résultats — coche des titres puis Télécharger",
+            "success")
+
+    def _download_tracks(self, name, tracks):
+        """Download an explicit list of {artist,title} tracks via yt-dlp
+        search — the entry used by the keyword-search results."""
+        if not tracks:
+            return
+        out = self.folder_browser.selected_path
+        quality = self.quality_var.get()
+        codec, fallback = self._get_format_opts()
+        self._stop_event.clear()
+        self._pause_event.clear()
+        self._set_running(True)
+        self.progress_bar.set(0)
+        self._log_clear()
+        self._build_track_list(name, tracks)
+        threading.Thread(
+            target=self._run_search_downloads,
+            args=(tracks, out, quality, codec, fallback),
+            daemon=True).start()
+
+    def _run_search_downloads(self, tracks, out, quality, codec, fallback):
+        ok_count = 0
+        fail_count = 0
+
+        def on_track(i, total, display, status, err_msg):
+            nonlocal ok_count, fail_count
+            if status == "ok":
+                ok_count += 1
+            elif status == "fail":
+                fail_count += 1
+            pct = i / total
+            self._progress_throttle.call(
+                lambda p=pct: self.progress_bar.set(p))
+            self.after(0, lambda s=status, idx=i:
+                       self._update_track_status(idx, s))
+            self._summary_throttle.call(
+                lambda o=ok_count, f=fail_count, t=total:
+                    self._update_summary(o, f, t))
+            if status == "downloading":
+                self._status_throttle.call(
+                    lambda i=i, total=total, display=display:
+                        self._set_status(f"[{i}/{total}] {display[:55]}…"))
+            elif status == "fail":
+                se = f"  ({err_msg[:60]})" if err_msg else ""
+                self.after(0, lambda d=display, s=se:
+                           self._log(f"✗  {d[:60]}{s}"))
+
+        try:
+            ok, fail, paths, failed = downloader.download_tracks_by_search(
+                tracks, out, quality, codec=codec, fallback_codec=fallback,
+                on_track=on_track, stop_event=self._stop_event,
+                pause_event=self._pause_event)
+        except Exception as e:
+            log_error("Search download thread crashed", e)
+            ok, fail, paths, failed = 0, 0, [], []
+
+        def _finish():
+            self._update_summary(ok, fail, len(tracks))
+            self._set_running(False)
+            if self._stop_event.is_set():
+                self._set_status(
+                    f"Stopped — {ok} downloaded, {fail} failed", "warning")
+            else:
+                self._download_finished(paths, codec)
+            if failed:
+                self._log(f"\n── MANQUANTS ({fail}/{len(tracks)}) ──")
+                for t in failed:
+                    self._log(
+                        f"  ✗  {t.get('artist', '')} — {t.get('title', '')}")
+        self.after(0, _finish)
 
     def _log(self, msg: str):
         # Lazily reveal the log pane — first line of any download will
