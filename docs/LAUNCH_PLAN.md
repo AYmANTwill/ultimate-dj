@@ -63,7 +63,7 @@ copie + smoke-run de `ffmpeg/ffprobe/node` dans `dist/UltimateDJ/bin/`
 | ⬜ | Exe vivant 15 s | lancer `dist/UltimateDJ/UltimateDJ.exe`, attendre 15 s, processus présent, GUI affichée, kill |
 | ⬜ | bin/ complet | `ffmpeg.exe ffprobe.exe node.exe` présents ; `bin/ffmpeg.exe -version` répond |
 | ⬜ | LISEZ-MOI correct | contient « DEJA INCLUS » (sinon le bundle a échoué) |
-| ⬜ | Rien de privé dans dist/ | AUCUN `.local/`, `docs/`, script `_check_*`, `data/` personnelle (DB, cookies 1001TL, tails) |
+| ⬜ | Rien de privé dans dist/ | AUCUN fichier d'outillage local, `docs/`, script `_check_*`, `data/` personnelle (DB, cookies 1001TL, tails) |
 | ⬜ | Icône visible | l'exe montre le vinyle dans l'Explorateur |
 | ⬜ | Taille plausible | ~930 Mo ±10 % (dérive = dépendance embarquée par accident — investiguer) |
 | ⬜ | Navigateur intégré | ouvrir la page Download → panneau browser s'ouvre (route `--browser-launcher`) |

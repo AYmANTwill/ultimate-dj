@@ -252,7 +252,7 @@ dedup). L4 loss improved from 0.60 (bootstrap distillation only) to 0.29
 - `CHANGELOG.md` follows the README's "Done in vX / Next up" structure.
 - This `docs/AUDIT.md` is the new entry — re-run the audit before each
   major release.
-- `docs/PROJECT_MAP.md` at repo root captures conventions for AI assistants.
+- `docs/PROJECT_MAP.md` captures the project conventions.
 
 ---
 
@@ -347,5 +347,3 @@ grep -rn "TODO\|FIXME\|XXX\|HACK" app/ --include="*.py"
 git log --oneline -20             # recent change velocity
 ```
 
-Or invoke the `dj-architect` subagent (see `.local/agents/dj-architect.md`)
-with prompt `"Re-run the 360 audit and update docs/AUDIT.md inline"`.

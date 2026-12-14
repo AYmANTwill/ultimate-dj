@@ -59,8 +59,8 @@ htmlcov/
 Thumbs.db
 desktop.ini
 
-# repo root) so collaborators inherit hooks + conventions. Exclude the
-# machine-local files (transcripts, IDE state, user-private allows).
+# ── Local tooling (not part of the app) ─────────────────────
+AGENTS.md
 .cache
 
 # ── Local diagnostic scripts (workspace tools, not features) ───
