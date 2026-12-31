@@ -6,10 +6,10 @@ existe, et dans quel ordre construire le reste. Mesures du 31/12/2026.
 
 ## 1. Vocabulaire
 
-- **Co-occurrence** : compter quels morceaux des DJ jouent dans les mêmes sets.
-  Si 200 DJ enchaînent A puis B, l'agent apprend que A et B vont ensemble sans
-  avoir à les écouter. C'est utile à partir de milliers de sets ; avec 57, le
-  signal est nul.
+- **Co-occurrence** : à l'origine, compter quels morceaux des DJ jouent
+  ensemble. **Abandonné sous cette forme** (consigne de Twill, 31/12/2026) : le
+  but n'est pas « il a joué A puis B, donc joue B », mais de comprendre
+  *pourquoi* B vient après A. Le modèle ne voit jamais les titres.
 - **Empreinte de contenu (embedding)** : le son d'un morceau résumé en une liste
   de nombres ; deux morceaux d'ambiance proche ont des listes proches.
 - **Empreinte d'identité (Chromaprint)** : une signature qui dit si deux
@@ -120,11 +120,40 @@ l'app, sans « Dossier », elle fait passer le top 10 de 29,4 % à 32,4 % ; avec
 ne change : elle est donc désactivée par défaut. Reste l'état du set (monte,
 tient, redescend), à apprendre avec le modèle de séquence.
 
-## 6. Modèle de séquence
+## 6. La logique des sets
 
-Lit les derniers morceaux (vecteurs, tempo, clé, structure, état du set) et
-prédit la suite. Appris sur les milliers de sets, puis réglé sur ceux du DJ : le
-style général vient des autres, le goût vient de lui.
+**Données** (`app/engine/sets/traits.py`) : pour chaque morceau des sets collectés,
+l'extrait public de 30 s de Deezer est mesuré en mémoire puis oublié. Restent le
+tempo, l'énergie, les notes et le vecteur d'ambiance. Il n'est pas nécessaire
+de posséder le morceau. Environ 60 % des morceaux sont trouvés.
+
+Fiabilité de l'extrait face au morceau entier (32 morceaux) : tempo juste à 94 %,
+énergie corrélée à 0,92, ambiance proche à 0,93.
+
+**Premier essai** : 1 005 enchaînements réels, 385 sets surtout hard techno et
+hardcore. Reconnaître le vrai morceau suivant parmi 30 intrus du même style et
+du même tempo (à 3 % près), sur des sets jamais vus. Hasard : 50 %.
+
+| Le modèle regarde | Bon ordre |
+|---|---|
+| Clé | 52,5 % |
+| Tempo | 54,9 % |
+| Énergie | 56,0 % |
+| **Ambiance** | **63,0 %** |
+| Tout | 63,5 % |
+
+- La ressemblance avec les **derniers morceaux du set** pèse 8 fois plus que
+  celle avec le seul morceau en cours : les DJ suivent l'ambiance du set.
+- L'énergie reste près du niveau du set ; elle a tendance à monter au début et à
+  redescendre vers la fin.
+- La clé compte peu ici, au contraire des sets de Twill (71 %). À confirmer : elle
+  est mal lue sur les extraits.
+
+Prudence : petit échantillon, et l'ambiance peut aussi traduire un sous-style.
+
+**Suite** : refaire l'essai avec des dizaines de milliers de morceaux, puis un
+modèle qui lit toute la suite (durées, montées, moments forts), réglé ensuite sur
+les sets de Twill. La partie des morceaux utilisée s'ajoutera avec `align.py`.
 
 ## 7. Étapes
 
@@ -132,7 +161,7 @@ style général vient des autres, le goût vient de lui.
    co-occurrence et l'import des sets.
 2. **Collecte** : en cours (MixesDB, YouTube, MusicBrainz). Entraînement relancé quand assez de nouveaux sets arrivent.
 3. **Ambiance** : fait, à vérifier à l'oreille par Twill.
-4. **Co-occurrence** refaite sur enregistrements identifiés, tous sites confondus.
+4. **Logique des sets** : mesure du son en cours, premier essai concluant.
 5. **Modèle de séquence**, comparé au moteur actuel ; il ne le remplace que s'il
    fait mieux.
 6. **Agent** : propose, puis enchaîne seul avec Sync, la structure et les gestes

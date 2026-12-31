@@ -4,6 +4,7 @@ Slow, polite, resumable collection of DJ sets.
     python -m app.engine.sets.collect mixesdb --minutes 60
     python -m app.engine.sets.collect musicbrainz youtube
     python -m app.engine.sets.collect identify      (no network)
+    python -m app.engine.sets.collect traits        (sound of the tracks)
 
 Each source runs alone, one request at a time. Stop it whenever: it resumes
 where it was.
@@ -165,12 +166,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sources", nargs="+",
                         choices=["mixesdb", "musicbrainz", "youtube",
-                                 "identify"])
+                                 "identify", "traits"])
     parser.add_argument("--minutes", type=float, default=60)
     args = parser.parse_args()
     for source in args.sources:
         if source == "identify":
             print(identify(args.minutes), flush=True)
+            continue
+        if source == "traits":
+            from app.engine.sets import traits
+            end = time.monotonic() + args.minutes * 60
+            print({"measured": traits.collect(
+                store.connect(), lambda: time.monotonic() > end)}, flush=True)
             continue
         print(run(source, minutes=args.minutes, queries=_default_queries()
                   if source == "youtube" else ()), flush=True)

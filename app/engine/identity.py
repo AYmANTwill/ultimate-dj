@@ -229,6 +229,8 @@ def compare(a: TrackName, b: TrackName) -> Match:
     if a.isrc and a.isrc == b.isrc:
         return Match(SAME, 0.99, "même code ISRC")
     title = _alike(a.song, b.song) if a.song and b.song else 0.0
+    if re.findall(r"\d+", a.song) != re.findall(r"\d+", b.song):
+        title = 0.0                        # "Part 3" is not "Part 4"
     if title < _ALIKE:
         return Match(DIFFERENT, 1.0, "titre différent")
     gap = abs(a.duration - b.duration) if a.duration and b.duration else None

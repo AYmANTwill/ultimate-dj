@@ -66,6 +66,13 @@ def test_different_music():
                      ("", "N4TEE - Weekend Dub")) == I.DIFFERENT
 
 
+def test_numbers_are_not_typos():
+    assert _relation(("Brno Transit", "Music Part 3"),
+                     ("Brno Transit", "Music Part 4")) == I.DIFFERENT
+    assert _relation(("Cassius", "Cassius 1999"),
+                     ("Cassius", "Cassius 99")) == I.DIFFERENT
+
+
 def test_a_common_title_without_artist_is_left_open():
     assert _relation(("Four Tet", "Baby"), ("", "Baby")) == I.MAYBE
     assert _relation(("Four Tet", "Baby", {"duration": 201}),

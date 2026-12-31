@@ -16,11 +16,6 @@ from app.config import (CAMELOT_MAP, load_config, should_write_tags,
                         should_write_tags_for)
 from app.logger import log_warning
 
-# Krumhansl-Kessler key profiles
-_MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09,
-                            2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
-_MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53,
-                            2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 
 _TEMPO_HOP = 256
 _TEMPO_RANGE = (70.0, 180.0)
@@ -31,43 +26,9 @@ _PITCH_NAMES = ["C", "C#", "D", "D#", "E", "F",
 
 
 def detect_key(y: np.ndarray, sr: int) -> tuple[str, float]:
-    """Detect musical key using chroma features + Krumhansl-Kessler.
-
-    Returns (key, confidence) where confidence is in 0.0–1.0:
-    - 1.0 = perfect lock to one profile
-    - 0.0 = correlations are flat (key is genuinely ambiguous)
-
-    The confidence is computed as the gap between the best and the
-    second-best correlation, normalised — when the chroma profile fits
-    *one* key clearly better than all others the gap is wide; when the
-    track is atonal/percussive the gap is narrow.
-    """
-    chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
-    mean_chroma = chroma.mean(axis=1)
-    if mean_chroma.std() == 0:
-        return "?", 0.0
-
-    correlations: list[tuple[float, str]] = []
-    for shift in range(12):
-        rolled = np.roll(mean_chroma, -shift)
-        major_corr = float(np.corrcoef(rolled, _MAJOR_PROFILE)[0, 1])
-        minor_corr = float(np.corrcoef(rolled, _MINOR_PROFILE)[0, 1])
-        correlations.append((major_corr, f"{_PITCH_NAMES[shift]} major"))
-        correlations.append((minor_corr, f"{_PITCH_NAMES[shift]} minor"))
-
-    correlations.sort(key=lambda x: -x[0])
-    best_corr, best_key = correlations[0]
-    second_corr, _ = correlations[1] if len(correlations) > 1 else (0.0, "")
-
-    # Confidence: gap between top-2 normalised by the top correlation.
-    # Clamped so the score is always in [0, 1].
-    if best_corr > 0:
-        gap = max(0.0, best_corr - second_corr)
-        confidence = min(1.0, gap / max(best_corr, 0.01) * 2.0)
-    else:
-        confidence = 0.0
-
-    return best_key, round(confidence, 3)
+    """("A minor", probability), ("?", 0.0) for silence. See engine.keys."""
+    from app.engine import keys
+    return keys.detect(keys.chroma(y, sr))
 
 
 def detect_bpm(y: np.ndarray, sr: int) -> float:

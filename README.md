@@ -414,6 +414,14 @@ where the L1 and L4 signals brought no measurable gain on real sets.
   criterion, mood stands in for folders (top 10: 29.4 → 32.4 % without them).
 - **Which part of a track a DJ used** — `engine/sets/align.py` finds it by
   comparing the recording of a set with the track.
+- **The logic of a set** — tracks of collected sets are described by their
+  sound (public 30 s previews, measured then dropped), so a model can learn why
+  a track follows another without ever seeing titles. First result: DJs follow
+  the mood of the last few tracks far more than key or tempo.
+- **Better keys** — a detector taught by Rekordbox's keys: 57 % exact, 77 %
+  exact or compatible.
+- **Search downloads pick the right video** — length and version are checked;
+  a DJ set can no longer be saved under a track's name.
 - **DJ set collector** — `engine/sets/` gathers tracklists from MixesDB (with
   the site's agreement), MusicBrainz and YouTube descriptions, slowly and
   resumably, into `data/sets.db`.

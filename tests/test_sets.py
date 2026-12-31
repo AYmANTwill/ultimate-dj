@@ -215,3 +215,57 @@ def test_musicbrainz_keeps_what_came_before_a_refusal(conn):
     assert musicbrainz.fetch_next(get, conn) == 1
     assert asked == ["a", "b"]                   # nothing asked twice
     assert musicbrainz.fetch_next(get, conn) is None
+
+
+# ── Traits ───────────────────────────────────────────────────────
+
+def test_traits_only_for_sets_that_tell_a_story(conn):
+    from app.engine.sets import traits
+
+    def dj_set(key, count, style):
+        return store.DjSet("mixesdb", key, "t", "dj", "2024", [style], True,
+                           [], [store.SetTrack(f"A{key}{i}", f"Song {key}{i}",
+                                               follows=i > 0)
+                                for i in range(count)])
+    store.save(conn, [dj_set("long", 12, "Techno"),
+                      dj_set("short", 4, "Techno"),
+                      dj_set("other", 12, "Jazz")])
+    store.identify(conn)
+    assert {title.split()[1][:4] for _, _, title in traits.wanted(
+        conn, 10_000)} == {"long"}
+
+
+def test_traits_are_measured_and_the_missing_remembered(conn, monkeypatch):
+    import numpy as np
+    from app.engine.sets import traits
+    store.save(conn, [store.DjSet(
+        "mixesdb", "1", "t", "dj", "2024", ["Techno"], True, [],
+        [store.SetTrack(f"Artist{i}", f"Title number {i}", follows=i > 0)
+         for i in range(10)])])
+    asked = []
+
+    def fetch(recording):
+        asked.append(recording[0])
+        if recording[2].endswith("9"):
+            raise OSError("offline")
+        return None if recording[2].endswith("0") else traits.Preview(
+            recording[0], 7, 200.0, np.zeros(1))
+
+    monkeypatch.setattr(traits, "fetch", fetch)
+    monkeypatch.setattr(traits, "measure", lambda p: (140.0, "[]", b""))
+    monkeypatch.setattr(traits, "listen", lambda previews: [
+        b"" for _ in previews])
+    turns = iter([False, False, True])
+    assert traits.collect(conn, lambda: next(turns)) == 8
+    rows = dict(conn.execute("SELECT recording_id, found FROM track_traits"))
+    assert sorted(rows.values()) == [0] + [1] * 8      # the failure is not one
+    assert len(asked) == len(set(asked))
+
+
+def test_chroma_hears_the_notes():
+    import numpy as np
+    from app.engine import keys
+    t = np.arange(22050 * 4) / 22050
+    y = np.sin(2 * np.pi * 440 * t) + np.sin(2 * np.pi * 65.4 * t)
+    shares = keys.chroma(y, 22050)
+    assert shares[:12].argmax() == 9 and shares[12:].argmax() == 0   # A, C

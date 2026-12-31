@@ -12,6 +12,7 @@ without ever clicking Download stays cheap.
 from __future__ import annotations
 
 import os
+import re
 import time
 import threading
 from pathlib import Path
@@ -310,6 +311,55 @@ def _cooldown(trip_count: int, on_track, i: int, total: int,
         time.sleep(1)
 
 
+_NO_MATCH = "aucune vidéo de la bonne durée et de la bonne version"
+_SEARCH_DEPTH = 8
+_LONGEST_TRACK_S = 15 * 60       # beyond, it is a set or an album
+
+
+def _find_video(query: str, track: dict, base: dict) -> str | None:
+    """Address of the video that is this very track, None when the search
+    only finds something else: a DJ set holding it, a live, a karaoke..."""
+    options = {**base, "quiet": True, "no_warnings": True,
+               "extract_flat": "in_playlist", "socket_timeout": 30}
+    with YoutubeDL(options) as ydl:
+        found = ydl.extract_info(f"ytsearch{_SEARCH_DEPTH}:{query}",
+                                 download=False)
+    best: tuple[float, str] | None = None
+    for rank, video in enumerate((found or {}).get("entries") or []):
+        fit = _fit(video, track)
+        # YouTube's own order settles what the names leave equal.
+        if fit > 0 and (best is None or fit - rank / 100 > best[0]):
+            best = (fit - rank / 100, video["id"])
+    return f"https://www.youtube.com/watch?v={best[1]}" if best else None
+
+
+def _fit(video: dict, track: dict) -> float:
+    """How surely a search result is the wanted track, 0 = it is not."""
+    from app.engine import identity
+    length = float(video.get("duration") or 0)
+    wanted = float(track.get("duration") or 0)
+    if not length or length > max(_LONGEST_TRACK_S, 1.15 * wanted):
+        return 0.0
+    gap = abs(length - wanted) if wanted else 0.0
+    if gap > max(30.0, 0.15 * wanted):
+        return 0.0
+    name = identity.parse(track.get("artist", ""), track.get("title", ""))
+    title = video.get("title") or ""
+    channel = re.sub(r"\s+-\s+Topic$", "", video.get("channel")
+                     or video.get("uploader") or "")
+    relations = {identity.compare(name, identity.parse(artist, title)).relation
+                 for artist in ("", channel)}
+    close = 1.0 - gap / 60 if wanted else 0.5
+    if identity.SAME in relations:
+        return 2.0 + close
+    if identity.VERSION in relations:
+        # Sites name versions differently; the exact length then decides.
+        return close if wanted and gap <= 4 else 0.0
+    if identity.MAYBE in relations and wanted and gap <= 10:
+        return 0.5 * close
+    return 0.0
+
+
 def download_tracks_by_search(
     tracks: list[dict],
     output_folder: str,
@@ -400,12 +450,21 @@ def download_tracks_by_search(
                 if _ev is not None and _ev.is_set():
                     raise _DownloadCancelled()
 
+            try:
+                video = _find_video(query, track, base)
+            except Exception as e:
+                last_err = str(e)
+                log_error(f"yt-dlp search failed: {query}", e)
+                continue
+            if video is None:
+                last_err = _NO_MATCH
+                continue
+
             opts = {
                 **base,
                 "format": "bestaudio[ext=m4a]/bestaudio[ext=mp4]/bestaudio/best",
                 "outtmpl": str(out_dir / (stem + ".%(ext)s")),
                 "postprocessors": _postprocessors(codec, quality),
-                "default_search": "ytsearch1",
                 "noplaylist": True,
                 "ignoreerrors": True,
                 "quiet": True,
@@ -421,7 +480,7 @@ def download_tracks_by_search(
 
             try:
                 with YoutubeDL(opts) as ydl:
-                    ydl.download([f"ytsearch1:{query}"])
+                    ydl.download([video])
             except _DownloadCancelled:
                 break
             except Exception as e:
