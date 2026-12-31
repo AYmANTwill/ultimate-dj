@@ -44,7 +44,7 @@ d'entraînement cachées, et 6 sections de Paramètres ramenées à une.
 **Mixer** : bibliothèque filtrable · suggestions avec leur raison · deux decks ·
 ruban de structure et forme d'onde colorée · Play / Pause immédiat · cues
 enregistrées, numérotées, touches 1 à 8 · Sync tempo + temps · volume par deck et
-crossfader · votes F / D / X · espace et Début.
+crossfader · bouton « Passer sur A » pour enchaîner sans couper le son · votes F / D / X · espace et Début.
 
 **Live** : morceau joué détecté · suggestions avec raison · déroulé du set ·
 message clair quand un dossier manque à la bibliothèque.

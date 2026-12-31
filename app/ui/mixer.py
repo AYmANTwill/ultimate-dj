@@ -29,7 +29,7 @@ from app.engine.library import (
 from app.logger import log_error
 from app.ui.deck import DeckWidget
 from app.ui.fastlist import FastList
-from app.ui.helpers import font
+from app.ui.helpers import attach_tooltip, font
 
 
 class MixerPage(ctk.CTkFrame):
@@ -42,6 +42,7 @@ class MixerPage(ctk.CTkFrame):
         self._transitions: list[tuple[dict, float]] = []
         self._tx_verdicts: dict[str, tuple[str, float | None]] = {}
         self._key_binds: list[str] = []
+        self._played: list[dict] = []    # tracks before Deck A in this set
         self._syncing = False
         self._pane_height = 0
         self._sync_shown: tuple | None = None
@@ -318,6 +319,17 @@ class MixerPage(ctk.CTkFrame):
             command=self._toggle_sync,
             state="disabled")
         self.sync_btn.pack(side="right")
+        self.promote_btn = ctk.CTkButton(
+            b_head, text="←  Passer sur A", width=120, height=24,
+            font=font(11, "bold"),
+            fg_color=COLORS["bg_input"], hover_color=COLORS["accent_hover"],
+            text_color=COLORS["text"],
+            command=self._promote_b, state="disabled")
+        self.promote_btn.pack(side="right", padx=(0, 6))
+        attach_tooltip(self.promote_btn,
+                       "Le morceau du deck B devient le morceau en cours, "
+                       "sans couper le son, et les suggestions repartent "
+                       "de lui")
         self.sync_status = ctk.CTkLabel(
             b_head, text="", font=font(10),
             text_color=COLORS["text_dim"])
@@ -401,26 +413,52 @@ class MixerPage(ctk.CTkFrame):
         )
         if not match:
             return
-        self._selected = match
-        self.selected_label.configure(
-            text=f"{match['title']}  —  {(match['bpm'] or 0):.0f} BPM  |  "
-                 f"{match['key']}  ({match['camelot']})  |  "
-                 f"Energy {(match['energy'] or 0):.1f}",
-            text_color=COLORS["text"])
-
+        self._played = []           # a hand-picked track starts a new chain
         # Load the selected track on Deck A — make sure the lazy deck
         # is built first (in case the user clicks before idle has fired)
         if not self._decks_built:
             self._build_decks()
         self.deck_a.load_track(match)
+        self._suggest_from(match)
 
+    def _promote_b(self):
+        """Deck B's track becomes the current one and the search goes on
+        from it. The sound never stops."""
+        if not self._b_track:
+            return
+        track = self._b_track
+        if self._selected:
+            self._played = [*self._played, self._selected]
+        volume = float(self.deck_b.vol_var.get())
+        player.hand_over("B", "A")
+        self.deck_b.clear()
+        self._b_track = None
+        self.deck_a.take_over(track, volume)
+        # The track changed side: mirror the crossfader to stay as loud.
+        self.xfade_var.set(1.0 - float(self.xfade_var.get()))
+        player.crossfade(float(self.xfade_var.get()))
+        for button in (self.sync_btn, self.promote_btn):
+            button.configure(state="disabled")
+        self._suggest_from(track)
+        self._refresh_feedback_state()
+
+    def _suggest_from(self, match: dict):
+        """Make `match` the current track and look for what follows it."""
+        self._selected = match
+        chain = (f"  |  {len(self._played) + 1}e morceau du set"
+                 if self._played else "")
+        self.selected_label.configure(
+            text=f"{match['title']}  —  {(match['bpm'] or 0):.0f} BPM  |  "
+                 f"{match['key']}  ({match['camelot']}){chain}",
+            text_color=COLORS["text"])
         # Compute transitions off the UI thread — O(N) over the library
         threading.Thread(
             target=self._tx_thread, args=(match,), daemon=True).start()
 
     def _tx_thread(self, track: dict):
         try:
-            transitions = find_transitions(get_connection(), track, limit=20)
+            transitions = find_transitions(get_connection(), track, limit=20,
+                                           played=self._played)
         except Exception as e:
             log_error("find_transitions failed", e)
             transitions = []
@@ -433,8 +471,8 @@ class MixerPage(ctk.CTkFrame):
                 verdicts[t["path"]] = (bd["l4_verdict"], bd["l4_delta"])
             except Exception:
                 verdicts[t["path"]] = ("absent", None)
-        self.after(0, lambda tx=transitions, v=verdicts:
-                   self._render_transitions(tx, v))
+        self.after(0, lambda: self._selected is track
+                   and self._render_transitions(transitions, verdicts))
 
     def _show_reasons(self, match: dict, score: float):
         """Why the model trained on the DJ's sets proposes this track."""
@@ -592,10 +630,8 @@ class MixerPage(ctk.CTkFrame):
             self._build_decks()
         self.deck_b.load_track(match)
         self._b_track = match
-        try:
-            self.sync_btn.configure(state="normal")
-        except Exception:
-            pass
+        for button in (self.sync_btn, self.promote_btn):
+            button.configure(state="normal")
         self._refresh_feedback_state()
 
     def _vote(self, value: int) -> None:

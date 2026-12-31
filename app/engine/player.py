@@ -8,6 +8,7 @@ once their beats line up they cannot drift apart.
     play(deck, path, start_seconds)     returns at once; the sound starts as
                                         soon as the track is decoded
     pause / stop / seek                 immediate too
+    hand_over(source, target)           move a playing track to the other deck
     release()                           give the audio output back
     set_volume(deck, 0-1), crossfade(0-1)
     sync(deck, leader)                  match tempo AND beats, keep them locked
@@ -273,6 +274,21 @@ def seek(deck: Deck, position_seconds: float) -> None:
     """Jump to a position and play from there."""
     if _decks[deck].path:
         play(deck, _decks[deck].path, start_seconds=position_seconds)
+
+
+def hand_over(source: Deck, target: Deck) -> None:
+    """Move the track of `source` onto `target`, still playing, at the same
+    place, tempo and loudness. `source` is left empty."""
+    with _lock:
+        moved, replaced = _decks[source], _decks[target]
+        replaced.job += 1
+        replaced.playing = False
+        if moved.leader is None:
+            moved.job += 1      # a sync still being prepared is dropped
+        moved.leader = None
+        emptied = _DeckState()
+        emptied.volume, emptied.fader = replaced.volume, replaced.fader
+        _decks[target], _decks[source] = moved, emptied
 
 
 def set_volume(deck: Deck, volume: float) -> None:

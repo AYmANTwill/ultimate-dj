@@ -141,6 +141,28 @@ class DeckWidget(ctk.CTkFrame):
     def load_track(self, track: dict) -> None:
         """Load a new track. Stops any current playback first."""
         self._stop()
+        self._show(track)
+
+    def take_over(self, track: dict, volume: float) -> None:
+        """Display a track the player has just handed to this deck, without
+        touching the sound."""
+        self._cancel_tick()
+        self.vol_var.set(volume)
+        self._show(track)
+        self._start_tick()
+
+    def clear(self) -> None:
+        """Empty deck, waiting for the next track."""
+        self._cancel_tick()
+        self._track_path, self._cues, self._sections = "", [], []
+        self._stored_duration, self._loading = 0.0, False
+        self._show_playing(False)
+        self.pos_label.configure(text="0:00")
+        self.dur_label.configure(text="0:00")
+        self._redraw_waveform()
+        self._render_cue_chips()
+
+    def _show(self, track: dict) -> None:
         self._track_path = track["path"]
         self._cues = list(get_cue_points(track))
         self._sections = get_sections(track)
@@ -251,6 +273,9 @@ class DeckWidget(ctk.CTkFrame):
         c = self.canvas
         w = max(1, c.winfo_width())
         if not self._track_path:
+            c.create_text(w / 2, _WF_HEIGHT / 2, fill=COLORS["text_dim"],
+                          text="Choisis une transition",
+                          font=("Segoe UI", 10))
             return
         middle = _RIBBON_HEIGHT + _WAVE_HEIGHT / 2
         colours = self._draw_ribbon(w)

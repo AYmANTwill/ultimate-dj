@@ -403,3 +403,53 @@ def test_pause_and_play_keep_the_position_and_the_output_open(
 def test_an_unreadable_file_releases_the_play_button(no_speaker):
     player.play("A", "/does/not/exist.wav")
     _until(lambda: not player.is_playing("A"))
+
+
+# ── Deck B becomes Deck A ────────────────────────────────────────
+
+@pytest.mark.skipif(not get_ffmpeg(), reason="needs ffmpeg")
+def test_handing_a_track_over_does_not_disturb_the_sound(no_speaker):
+    _put("A", _track(140.0, [(48, KICK_ONLY)]), [[0.05, 140.0, 1]])
+    _put("B", _track(136.0, [(48, KICK_ONLY)], 0.3), [[0.3, 136.0, 1]])
+    player.crossfade(1.0)                          # only B is heard
+    player.resume("A")
+    assert player.sync("B", "A")
+    player.seek("B", 20.0)
+    _wait_until_stretched()
+    before = _render(4.0)
+    at, speed = player.position("B"), player._decks["B"].speed
+
+    player.hand_over("B", "A")
+    player.crossfade(0.0)
+    assert player.current_path("A") == "/B" and player.current_path("B") == ""
+    assert player.position("A") == at
+    assert player._decks["A"].speed == speed
+    assert player.synced_bpm("A") == 0.0 and player.is_playing("A")
+    gaps = np.diff(_kicks(np.concatenate([before, _render(4.0)])))
+    assert np.abs(gaps - 60 / 140.0).max() < 0.02  # not one beat is lost
+
+
+def test_the_next_track_syncs_to_the_one_handed_over(no_speaker):
+    _put("B", _track(136.0, [(24, KICK_ONLY)]), [[0.05, 136.0, 1]])
+    player.resume("B")
+    player.hand_over("B", "A")
+    _put("B", _track(136.0, [(24, KICK_ONLY)]), [[0.05, 136.0, 1]])
+    assert player.sync("B", "A")
+    assert player.synced_bpm("B") == pytest.approx(136.0)
+
+
+def test_handing_over_during_a_sync_drops_that_sync(no_speaker, monkeypatch):
+    _put("A", _track(140.0, [(24, KICK_ONLY)]), [[0.05, 140.0, 1]])
+    _put("B", _track(136.0, [(24, KICK_ONLY)]), [[0.05, 136.0, 1]])
+
+    def slow_chunk(source, start, end, speed):
+        if player.current_path("B"):
+            player.hand_over("B", "A")
+        return np.zeros((round(end / speed) - round(start / speed)
+                         + player._CHUNK_FADE, 2), dtype=np.float32)
+
+    monkeypatch.setattr(player, "_stretch_chunk", slow_chunk)
+    assert not player.sync("B", "A")
+    assert player.current_path("A") == "/B"
+    assert player._decks["A"].speed == 1.0
+    assert player._decks["A"].leader is None
