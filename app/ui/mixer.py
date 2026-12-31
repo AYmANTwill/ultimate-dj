@@ -15,6 +15,7 @@ Performance:
 """
 from __future__ import annotations
 
+import json
 import threading
 
 import customtkinter as ctk
@@ -22,7 +23,7 @@ import customtkinter as ctk
 from app.config import COLORS
 from app.engine import player
 from app.engine.library import (
-    get_connection, all_tracks, find_transitions, transition_score,
+    get_connection, all_tracks, find_transitions, set_cue_points,
     transition_score_breakdown,
 )
 from app.logger import log_error
@@ -42,6 +43,7 @@ class MixerPage(ctk.CTkFrame):
         self._tx_verdicts: dict[str, tuple[str, float | None]] = {}
         self._key_binds: list[str] = []
         self._syncing = False
+        self._pane_height = 0
         self._sync_shown: tuple | None = None
         self._build_ui()
 
@@ -206,6 +208,7 @@ class MixerPage(ctk.CTkFrame):
         # cut off below the time labels.
         self._main_pane.add(
             bottom_pane, minsize=240, height=340, stretch="never")
+        self._bottom_pane = bottom_pane
 
         ctk.CTkLabel(
             bottom_pane,
@@ -290,7 +293,9 @@ class MixerPage(ctk.CTkFrame):
                      font=font(11, "bold"),
                      text_color=COLORS["accent"]
                      ).pack(anchor="w", padx=4)
-        self.deck_a = DeckWidget(deck_a_col, deck="A")
+        self.deck_a = DeckWidget(
+            deck_a_col, deck="A",
+            on_cues_changed=lambda cues: self._save_cues(self._selected, cues))
         self.deck_a.pack(fill="x", padx=2, pady=(2, 0))
 
         deck_b_col = ctk.CTkFrame(self.decks_row, fg_color="transparent")
@@ -318,7 +323,9 @@ class MixerPage(ctk.CTkFrame):
             text_color=COLORS["text_dim"])
         self.sync_status.pack(side="right", padx=8)
 
-        self.deck_b = DeckWidget(deck_b_col, deck="B")
+        self.deck_b = DeckWidget(
+            deck_b_col, deck="B",
+            on_cues_changed=lambda cues: self._save_cues(self._b_track, cues))
         self.deck_b.pack(fill="x", padx=2, pady=(2, 0))
 
         # Crossfader
@@ -339,6 +346,10 @@ class MixerPage(ctk.CTkFrame):
                      text_color=COLORS["accent2"]
                      ).pack(side="right", padx=(6, 0))
         self._decks_built = True
+        for deck in (self.deck_a, self.deck_b):
+            deck.cue_strip.bind(
+                "<Configure>", lambda _e: self.after_idle(self._fit_decks))
+        self._fit_decks()
         # Update sync indicator periodically
         self.after(500, self._refresh_sync_indicator)
 
@@ -657,6 +668,28 @@ class MixerPage(ctk.CTkFrame):
                 text_color=COLORS["text_dim"])
             self._fb_like_btn.configure(fg_color=COLORS["bg_card"])
             self._fb_dislike_btn.configure(fg_color=COLORS["bg_card"])
+
+    def _fit_decks(self):
+        """Give the deck pane the height its content needs on this display.
+        A fixed height cut rows off at 125 % scaling, or when a fifth cue
+        starts a second row."""
+        self.update_idletasks()
+        needed = self._bottom_pane.winfo_reqheight()
+        if needed != self._pane_height:
+            self._pane_height = needed
+            self._main_pane.paneconfigure(self._bottom_pane, height=needed,
+                                          minsize=needed)
+
+    def _save_cues(self, track: dict | None, cues: list[dict]):
+        """Keep the cues in the library, and in the row already loaded so
+        they are still there when the track is picked again."""
+        if not track:
+            return
+        set_cue_points(get_connection(), track["path"], cues)
+        saved = json.dumps(cues, ensure_ascii=False)
+        for known in [track, *(t for t in self._tracks
+                               if t["path"] == track["path"])]:
+            known["cue_points"] = saved
 
     def _toggle_sync(self):
         """Lock Deck B's tempo and beats onto Deck A, or release it."""

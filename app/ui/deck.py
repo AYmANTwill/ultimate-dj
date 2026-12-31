@@ -8,9 +8,8 @@ the same widget can be used for crossfade preview between two tracks.
 Visual structure:
     [structure ribbon: INTRO | BREAK | DROP 1 | ... ]
     [waveform tinted by section, with playhead + cue markers]
-    [time ─────●───── total]
-    [▶ ⏸ ⏹]   [vol slider]   [+ cue]
-    [cue chips: 1 INTRO  2 DROP  3 OUTRO …  (click to jump, right-click to delete)]
+    [cue buttons: 1 INTRO 0:12  2 DROP 1 1:04 …  (click or key 1-8)]
+    [▶ ⏹]   [vol slider]   [time / total]   [+ cue]
 """
 from __future__ import annotations
 
@@ -30,6 +29,8 @@ from app.ui.helpers import font
 _RIBBON_HEIGHT = 18
 _WAVE_HEIGHT = 84
 _WF_HEIGHT = _RIBBON_HEIGHT + _WAVE_HEIGHT
+
+_CUES_PER_ROW = 4
 
 # label -> (name shown, colour)
 _SECTION_STYLE = {
@@ -82,21 +83,14 @@ class DeckWidget(ctk.CTkFrame):
         self.canvas.configure(takefocus=True, highlightthickness=0)
         self.canvas.bind("<KeyPress>", self._on_key)
 
-        # Time row
-        time_row = ctk.CTkFrame(self, fg_color="transparent")
-        time_row.pack(fill="x", padx=8, pady=(0, 4))
-        self.pos_label = ctk.CTkLabel(
-            time_row, text="0:00", font=font(11, "bold"),
-            text_color=COLORS["accent"], width=50)
-        self.pos_label.pack(side="left")
-        self.dur_label = ctk.CTkLabel(
-            time_row, text="0:00", font=font(11),
-            text_color=COLORS["text_dim"], width=50)
-        self.dur_label.pack(side="right")
+        # Cues sit right under the waveform: whatever the window height,
+        # they are never the part that gets cut off.
+        self.cue_strip = ctk.CTkFrame(self, fg_color="transparent")
+        self.cue_strip.pack(fill="x", padx=8, pady=(0, 2))
 
         # Transport row
         ctrl = ctk.CTkFrame(self, fg_color="transparent")
-        ctrl.pack(fill="x", padx=8, pady=(0, 4))
+        ctrl.pack(fill="x", padx=8, pady=(0, 6))
 
         self.play_btn = ctk.CTkButton(
             ctrl, text="▶  Play", width=90, height=32,
@@ -132,9 +126,15 @@ class DeckWidget(ctk.CTkFrame):
             text_color=COLORS["on_accent2"],
             command=self._add_cue).pack(side="right", padx=2)
 
-        # Cue chip strip
-        self.cue_strip = ctk.CTkFrame(self, fg_color="transparent")
-        self.cue_strip.pack(fill="x", padx=8, pady=(2, 8))
+        self.dur_label = ctk.CTkLabel(
+            ctrl, text="0:00", font=font(11),
+            text_color=COLORS["text_dim"])
+        self.dur_label.pack(side="right", padx=(0, 10))
+        self.pos_label = ctk.CTkLabel(
+            ctrl, text="0:00", font=font(12, "bold"),
+            text_color=COLORS["accent"])
+        self.pos_label.pack(side="right", padx=(8, 6))
+        self._render_cue_chips()
 
     # ── Loading ──────────────────────────────────────────────────
 
@@ -308,12 +308,11 @@ class DeckWidget(ctk.CTkFrame):
         w, duration = max(1, c.winfo_width()), self._duration()
         if duration <= 0:
             return
-        for cue in self._cues:
+        for number, cue in enumerate(self._cues, 1):
             x = float(cue.get("position", 0.0)) / duration * w
             c.create_line(x, _RIBBON_HEIGHT, x, _WF_HEIGHT,
                           fill=COLORS["accent2"], width=2, tags=("cue",))
-            c.create_text(x + 4, _WF_HEIGHT - 8,
-                          text=cue.get("label", "")[:8],
+            c.create_text(x + 4, _WF_HEIGHT - 8, text=str(number),
                           fill=COLORS["text"], anchor="w",
                           font=("Segoe UI", 8, "bold"), tags=("cue",))
 
@@ -361,23 +360,12 @@ class DeckWidget(ctk.CTkFrame):
             return
         # Use the current playback position whether playing OR paused
         pos = player.position(self._deck)
-        dur = player.duration(self._deck) or 1.0
-        ratio = pos / dur
-        if ratio < 0.15:
-            default_label = "INTRO"
-        elif ratio < 0.45:
-            default_label = "BUILD"
-        elif ratio < 0.65:
-            default_label = "DROP"
-        elif ratio < 0.85:
-            default_label = "BREAK"
-        else:
-            default_label = "OUTRO"
+        default_label = self._section_name(pos)
         existing = {c.get("label") for c in self._cues}
         suffix = 2
         label = default_label
         while label in existing:
-            label = f"{default_label}{suffix}"
+            label = f"{default_label} ({suffix})"
             suffix += 1
         self._cues.append({"label": label, "position": round(pos, 2)})
         self._cues.sort(key=lambda c: c.get("position", 0))
@@ -387,49 +375,59 @@ class DeckWidget(ctk.CTkFrame):
         self._draw_playhead()
         self._notify_cues()
 
+    def _section_name(self, seconds: float) -> str:
+        """Name shown on the ribbon at this position, else CUE."""
+        drops = sum(s["label"] == "drop" for s in self._sections)
+        seen = 0
+        for section in self._sections:
+            is_drop = section["label"] == "drop"
+            seen += is_drop
+            if seconds < section["end"]:
+                name = _SECTION_STYLE[section["label"]][0]
+                return f"{name} {seen}" if is_drop and drops > 1 else name
+        return "CUE"
+
     def _render_cue_chips(self):
+        """One numbered button per cue; the number is its keyboard key."""
         for w in self.cue_strip.winfo_children():
             w.destroy()
         if not self._cues:
             ctk.CTkLabel(
-                self.cue_strip,
-                text="(aucun cue — joue, puis « + cue » à un moment clé)",
-                text_color=COLORS["text_dim"],
-                font=font(10)
-            ).pack(anchor="w")
+                self.cue_strip, height=26,
+                text="Aucun cue : « + cue » marque l'endroit où tu en es",
+                text_color=COLORS["text_dim"], font=font(10)
+            ).grid(row=0, column=0, sticky="w", padx=2)
             return
         for i, cue in enumerate(self._cues):
             chip = ctk.CTkFrame(self.cue_strip, fg_color=COLORS["accent2"],
-                                 corner_radius=10)
-            chip.pack(side="left", padx=3, pady=2)
+                                corner_radius=8)
+            chip.grid(row=i // _CUES_PER_ROW, column=i % _CUES_PER_ROW,
+                      sticky="w", padx=2, pady=1)
             ctk.CTkButton(
-                chip, text=f"{cue['label']} · {_fmt(cue['position'])}",
-                font=font(10, "bold"),
+                chip, height=24, width=60, font=font(10, "bold"),
+                text=f"{i + 1}  {cue['label']}  {_fmt(cue['position'])}",
                 fg_color="transparent", hover_color="#e0356f",
                 text_color=COLORS["on_accent2"],
-                width=110, height=24,
                 command=lambda c=cue: self._jump_to(c)
-            ).pack(side="left", padx=(4, 0))
+            ).pack(side="left", padx=(2, 0))
             ctk.CTkButton(
-                chip, text="×", width=20, height=24,
-                font=font(11, "bold"),
+                chip, text="×", width=18, height=24, font=font(11, "bold"),
                 fg_color="transparent", hover_color="#e0356f",
                 text_color=COLORS["on_accent2"],
-                command=lambda idx=i: self._delete_cue(idx)
-            ).pack(side="left", padx=(0, 4))
+                command=lambda c=cue: self._delete_cue(c)
+            ).pack(side="left", padx=(0, 2))
 
     def _jump_to(self, cue: dict):
         if not self._track_path:
             return
         self._play_from(float(cue.get("position", 0.0)))
 
-    def _delete_cue(self, idx: int):
-        if 0 <= idx < len(self._cues):
-            del self._cues[idx]
-            self._render_cue_chips()
-            self._draw_cues()
-            self._draw_playhead()
-            self._notify_cues()
+    def _delete_cue(self, cue: dict):
+        self._cues = [c for c in self._cues if c is not cue]
+        self._render_cue_chips()
+        self._draw_cues()
+        self._draw_playhead()
+        self._notify_cues()
 
     def _notify_cues(self):
         if self._on_cues_changed:
