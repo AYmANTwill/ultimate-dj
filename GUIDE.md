@@ -12,7 +12,6 @@ setlist auto-build, export Rekordbox/Serato/m3u8.
 - [Page **Home**](#page-home) — tableau de bord
 - [Page **Download**](#page-download) — télécharger des tracks
 - [Page **Library**](#page-library) — gérer la bibliothèque
-- [Page **Analyze**](#page-analyze) — analyser BPM/key/énergie
 - [Page **Mixer**](#page-mixer) — transitions + crossfade dual-deck
 - [Page **Setlist**](#page-setlist) — auto-build + éditeur
 - [Page **Discover**](#page-discover) — playlists Spotify recommandées
@@ -126,37 +125,19 @@ Avec 1 ou plusieurs lignes sélectionnées :
 
 ---
 
-## Page **Analyze**
+### Vue « Analyser »
 
-**Analyse BPM / key / énergie** via librosa.
+Le sélecteur **Morceaux / Analyser**, en haut de la page, ouvre l'analyse d'un
+fichier ou d'un dossier entier. **Sync Library** analyse déjà les nouveaux
+morceaux : cette vue sert à en traiter un en particulier.
 
-### Boutons
-- **Analyze File** — un fichier
-- **Scan Folder** — scan récursif d'un dossier (mp3/wav/flac/ogg/m4a)
-- **Pause / Resume** — disponible pendant le scan
-- **Stop** — arrête après le fichier en cours
-
-### Pendant le scan
-- Status throttlé (80ms) — n'inonde pas le mainloop
-- Barre de progression
-- Tableau des résultats (FastList Treeview) — green tag = OK,
-  red tag = échec
-
-### Que se passe-t-il pour chaque fichier
-1. librosa charge l'audio (~22 kHz mono, 90s premiers)
-2. Détection BPM (beat tracker)
-3. Détection key (chroma + Krumhansl-Kessler) + score de confiance
-4. Détection énergie (RMS normalisée 0-10)
-5. Camelot calculé via la map standard
-6. **Tags ID3/RIFF/FLAC/MP4 écrits** dans le fichier (via le bon wrapper
-   mutagen selon l'extension — **plus jamais de corruption**)
-7. UPSERT en DB (préserve `bpm_locked`, `rating`, `genre`, `tags`,
-   `cue_points`)
-
-### ⚠️ BPM verrouillé
-Si tu as fait un override manuel via Track Editor avec « Verrouiller le BPM »,
-l'analyse ne peut PAS écraser cette valeur. C'est exprès — librosa se trompe
-souvent sur la jungle / DnB (87 au lieu de 174).
+- **Analyze File** / **Scan Folder** — un fichier, ou un dossier et ses
+  sous-dossiers (mp3/wav/flac/ogg/m4a)
+- **Pause / Resume** et **Stop** — l'analyse continue si tu changes de vue
+- BPM, clé et grille viennent de Rekordbox quand il connaît le morceau ; sinon
+  l'app les calcule. Elle décrit aussi la structure (intro, break, drops…)
+- **Tes fichiers audio ne sont jamais modifiés** : tout va dans la bibliothèque
+- Un BPM verrouillé dans le Track Editor n'est jamais écrasé
 
 ---
 

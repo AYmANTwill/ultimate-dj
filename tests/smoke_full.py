@@ -123,9 +123,9 @@ def data_suite() -> list[dict]:
 
 _PAGES = [
     ("app.ui.home", "HomePage"), ("app.ui.download", "DownloadPage"),
-    ("app.ui.library", "LibraryPage"), ("app.ui.analyze", "AnalyzePage"),
+    ("app.ui.library", "LibraryPage"), ("app.ui.analyze", "AnalyzePanel"),
     ("app.ui.mixer", "MixerPage"), ("app.ui.live", "LivePage"),
-    ("app.ui.recorder", "RecorderPage"), ("app.ui.setlist", "SetlistPage"),
+    ("app.ui.setlist", "SetlistPage"),
     ("app.ui.discover", "DiscoverPage"), ("app.ui.settings", "SettingsPage"),
 ]
 

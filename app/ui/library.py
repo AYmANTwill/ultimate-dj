@@ -23,6 +23,7 @@ from app.engine.library import (
 # slow to import (~1.5 s cold). They're only used in the reanalyse
 # and sync workers, both of which run off-thread, so we defer the
 # import to those callsites instead of paying the cost at app boot.
+from app.edition import IS_LITE
 from app.engine.library import upsert_track
 from app.logger import log_error, log_info, log_warning
 from app.ui.fastlist import FastList
@@ -49,6 +50,10 @@ def _format_eta(seconds: float) -> str:
     return f"{h}h{m:02d}"
 
 
+_TRACKS_VIEW = "Morceaux"
+_ANALYSIS_VIEW = "Analyser"
+
+
 class LibraryPage(ctk.CTkFrame):
     def __init__(self, parent):
         super().__init__(parent, fg_color=COLORS["bg_dark"])
@@ -56,6 +61,7 @@ class LibraryPage(ctk.CTkFrame):
         self._tracks: list[dict] = []  # cached for double-click handler
         self._dup_only = False         # toggle: show duplicates only
         self._unrated_only = False     # toggle: show un-rated only
+        self._analysis = None          # AnalyzePanel, built when first shown
         self._build_ui()
 
     def _build_ui(self):
@@ -71,6 +77,17 @@ class LibraryPage(ctk.CTkFrame):
             top, text="", font=font(13),
             text_color=COLORS["text_dim"])
         self.count_label.pack(side="left", padx=16)
+
+        if not IS_LITE:
+            self.view = ctk.CTkSegmentedButton(
+                top, values=[_TRACKS_VIEW, _ANALYSIS_VIEW],
+                command=self.show_view, font=font(12, "bold"),
+                selected_color=COLORS["accent"],
+                selected_hover_color=COLORS["accent_hover"],
+                unselected_color=COLORS["bg_card"],
+                text_color=COLORS["text"])
+            self.view.set(_TRACKS_VIEW)
+            self.view.pack(side="left", padx=(0, 16))
 
         ctk.CTkButton(
             top, text="Refresh", width=80, height=32,
@@ -130,6 +147,7 @@ class LibraryPage(ctk.CTkFrame):
         # Search bar ────────────────────────────────────────────────
         search_frame = ctk.CTkFrame(self, fg_color=COLORS["bg_card"], corner_radius=10)
         search_frame.pack(fill="x", padx=30, pady=(0, 10))
+        self._search_frame = search_frame
 
         self.search_entry = ctk.CTkEntry(
             search_frame, placeholder_text="Search title...",
@@ -236,6 +254,24 @@ class LibraryPage(ctk.CTkFrame):
         ).pack(side="left", padx=(0, 6), pady=8)
 
     # ── Refresh / search ─────────────────────────────────────────
+
+    def show_view(self, name: str):
+        """Swap the track table for the analysis panel and back. A running
+        analysis goes on when hidden."""
+        self.view.set(name)
+        if name == _ANALYSIS_VIEW:
+            if self._analysis is None:
+                from app.ui.analyze import AnalyzePanel
+                self._analysis = AnalyzePanel(self)
+            self._search_frame.pack_forget()
+            self.table.pack_forget()
+            self._analysis.pack(fill="both", expand=True)
+        else:
+            if self._analysis is not None:
+                self._analysis.pack_forget()
+            self._search_frame.pack(fill="x", padx=30, pady=(0, 10))
+            self.table.pack(fill="both", expand=True, padx=30, pady=(0, 16))
+            self._refresh()
 
     def on_show(self):
         # Defer — let the page paint first, then run the DB query off-thread

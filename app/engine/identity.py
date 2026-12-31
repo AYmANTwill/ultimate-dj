@@ -26,6 +26,7 @@ import re
 import sqlite3
 import subprocess
 import unicodedata
+from contextlib import contextmanager, nullcontext
 from difflib import SequenceMatcher
 from typing import NamedTuple
 
@@ -389,7 +390,18 @@ class Catalogue:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
+        self._in_bulk = False
         conn.executescript(_SCHEMA)
+
+    @contextmanager
+    def bulk(self):
+        """One transaction for many resolve() calls: much faster on disk."""
+        with self.conn:
+            self._in_bulk = True
+            try:
+                yield self
+            finally:
+                self._in_bulk = False
 
     def resolve(self, source: str, source_id: str, artist: str, title: str,
                 *, duration: float = 0.0, isrc: str = "") -> Resolved:
@@ -403,7 +415,7 @@ class Catalogue:
             return Resolved(known[0], known[1], False, known[2], known[3])
         name = parse(artist, title, duration=duration, isrc=isrc)
         best = self._best(name)
-        with self.conn:
+        with nullcontext() if self._in_bulk else self.conn:
             if best and best[0].relation == SAME:
                 match, recording, song = best
             else:

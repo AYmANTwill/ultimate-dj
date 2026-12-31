@@ -155,9 +155,6 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             #                      enrich the L4 training corpus (matched
             #                      from scraped 1001tracklists sets). Hidden
             #                      from the user-facing pages.
-            # source = 'fma'     → tracks from the Free Music Archive
-            #                      Small dataset. Same hiding rule as
-            #                      'training'.
             ("source",         "TEXT DEFAULT 'user'"),
             # 1 = the original MP3/WAV has been deleted after we extracted
             # the embedding + structure features (embeddings-only mode for
@@ -358,7 +355,7 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
     # Don't blast user-set fields — leave them NULL on insert, let the
     # UPDATE clause skip them via COALESCE
     # source flag — defaults to 'user' so the existing user-track flow
-    # is unchanged. engine.training_pipeline passes 'training' / 'fma'
+    # is unchanged. engine.training_pipeline passes 'training'
     # when filling the corpus.
     payload.setdefault("source", "user")
     payload.setdefault("bitrate", None)
@@ -1028,7 +1025,7 @@ def sync_library(conn: sqlite3.Connection,
         folders = get_music_roots()
 
     on_disk = {str(p.resolve()): p for p in scan_audio_files(folders)}
-    # Corpus rows (source training/fma) live outside the music roots and
+    # Corpus rows (source training) live outside the music roots and
     # their audio is purged by design (audio_purged=1) — they must NEVER
     # be orphan candidates, or every library Sync wipes the training
     # corpus (it did exactly that on 2026-07-07: 604 rows lost).

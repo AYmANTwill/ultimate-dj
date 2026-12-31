@@ -41,8 +41,7 @@ Storage modes
 Source separation
 -----------------
 Every track downloaded by this pipeline is written to the DB with
-``source = 'training'`` (or ``'fma'`` when imported from Free Music
-Archive). The Library / Mixer / Setlist pages call
+``source = 'training'``. The Library / Mixer / Setlist pages call
 ``library.all_tracks(include_training=False)`` so the user only ever
 sees their real library — corpus tracks are invisible to the UI, but
 fully usable by the trainer + scorer.

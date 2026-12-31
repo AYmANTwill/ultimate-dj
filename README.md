@@ -263,7 +263,6 @@ where the L1 and L4 signals brought no measurable gain on real sets.
 - AI Level 4 — Siamese transition model end-to-end: trainable, `score()` wired into the scoreur AND shown in the Mixer breakdown popup, one-click training in **Settings → AI · Modèle de transition** with per-epoch progress in the activity tray, day-1 cold-start handled by `bootstrap_pairs()` distillation of the heuristic scorer (so the model is useful from the very first train, even without any scraped tracklists)
 - L4 training pipeline (`engine/training_pipeline.py`) — multi-stage corpus enricher: scan top artists in your lib → discover their sets on 1001tracklists → batch scrape (with Cloudflare circuit breaker) → download missing tracks via yt-dlp into `data/training_corpus/` → analyse + embed → optionally purge MP3 (embeddings-only mode keeps DB at ~50 MB for 5 k corpus tracks) → cooccurrence rebuild → L4 retrain. One-click in **Settings → AI · Pipeline d'entraînement**.
 - Playwright-backed 1001tracklists scraping — modern 1001tracklists serves a JS-rendered shell that cloudscraper can't reach. Pipeline now escalates to a stealthed headless Chromium (`playwright` + `playwright-stealth`) for both DJ-index discovery and individual set fetches. IP rate-limits are detected and surfaced as a distinct `IPLimitedError` instead of a silent 0-result run.
-- FMA Small (`engine/fma.py`) — Free Music Archive integration: downloads + extracts 8 000 cross-genre 30s clips (~7 GB, resumable), analyses each into the DB with `source='fma'` (hidden from UI), purges MP3 in embeddings-only mode. Anchors the L4 embedding space with diversity the user library alone can't provide.
 - AI Level 5 — 👍/👎 feedback loop fully closed: Mixer buttons → instant score modifier (+12 / –25) → oversampled into L4's training set → optional auto-retrain in the background when ≥ 10 new votes accumulate since the last train (toggle in Settings)
 - Discover page — 1-click batch scrape from a DJ slug
 - Activity tray — every background job visible top-left (lazy-built on first task)
@@ -410,6 +409,11 @@ where the L1 and L4 signals brought no measurable gain on real sets.
 - **Structure v4** — 0 to N drops per track, including a drop that follows a
   thinner groove rather than a full break. Tracks that never empty out are
   split at their one-beat stops.
+- **DJ set collector** — `engine/sets/` gathers tracklists from MixesDB (with
+  the site's agreement), MusicBrainz and YouTube descriptions, slowly and
+  resumably, into `data/sets.db`.
+- **Fewer pages** — recording moved into Live, analysis into Library. The
+  unused FMA import is gone.
 - **Choose what suggestions rely on** — history, tempo, key, folder.
 - **Track identity** — `engine/identity.py` recognises one recording under
   many spellings and keeps remixes, live and karaoke versions apart; 99.7 %

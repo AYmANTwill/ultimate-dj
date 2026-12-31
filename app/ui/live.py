@@ -1,21 +1,26 @@
-"""Live page — real-time now-playing from Rekordbox + next-track
-suggestions. The page only renders LiveSession.snapshot(); all the
-Rekordbox polling happens in the engine's daemon thread."""
+"""Live page — follow the set being played in Rekordbox: what is on, what to
+play next, and, on demand, a full recording of the set (tracks + gestures).
+
+The page only renders snapshots; polling happens in engine threads."""
 from __future__ import annotations
 
 import customtkinter as ctk
 
 from app.config import COLORS
 from app.engine.live import LiveSession
+from app.logger import log_warning
+from app.ui.recorder import Recording
 
-_REFRESH_MS = 2000
+_REFRESH_MS = 1000
 
 
 class LivePage(ctk.CTkFrame):
     def __init__(self, parent):
         super().__init__(parent, fg_color="transparent")
         self.session = LiveSession()
+        self.recording = Recording(self)
         self._last_render = None
+        self._gesture_labels: dict[str, ctk.CTkLabel] = {}
 
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.pack(fill="x", padx=16, pady=(14, 6))
@@ -26,47 +31,62 @@ class LivePage(ctk.CTkFrame):
                                  width=190, fg_color=COLORS["accent"],
                                  command=self._toggle)
         self.btn.pack(side="right")
-        self.status = ctk.CTkLabel(
-            head, text="Prêt — lance Rekordbox et joue.",
-            font=ctk.CTkFont(size=11), text_color=COLORS["text_dim"])
-        self.status.pack(side="right", padx=12)
+        self.rec_btn = ctk.CTkButton(
+            head, text="● Enregistrer le set", width=170,
+            fg_color=COLORS["bg_card"], hover_color=COLORS["error"],
+            text_color=COLORS["text"], command=self._toggle_recording)
+        self.rec_btn.pack(side="right", padx=(0, 8))
 
-        ctk.CTkLabel(self, text="EN LECTURE",
-                     font=ctk.CTkFont(size=10, weight="bold"),
-                     text_color=COLORS["text_dim"]).pack(
-            anchor="w", padx=18)
+        lines = ctk.CTkFrame(self, fg_color="transparent")
+        lines.pack(fill="x", padx=18, pady=(0, 6))
+        self.status = ctk.CTkLabel(
+            lines, text="Prêt — lance Rekordbox et joue.", anchor="w",
+            font=ctk.CTkFont(size=11), text_color=COLORS["text_dim"])
+        self.status.pack(side="left")
+        self.rec_status = ctk.CTkLabel(
+            lines, text="", anchor="e", font=ctk.CTkFont(size=11),
+            text_color=COLORS["text_dim"])
+        self.rec_status.pack(side="right")
+
+        self._title(self, "EN LECTURE").pack(anchor="w", padx=18)
         self.now = ctk.CTkLabel(self, text="—",
                                 font=ctk.CTkFont(size=18, weight="bold"),
                                 text_color=COLORS["text"], anchor="w")
         self.now.pack(fill="x", padx=18, pady=(0, 8))
 
-        body = ctk.CTkFrame(self, fg_color="transparent")
-        body.pack(fill="both", expand=True, padx=16, pady=(0, 12))
-        body.grid_columnconfigure(0, weight=3)
-        body.grid_columnconfigure(1, weight=2)
-        body.grid_rowconfigure(1, weight=1)
+        self.body = ctk.CTkFrame(self, fg_color="transparent")
+        self.body.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        self.body.grid_columnconfigure(0, weight=3)
+        self.body.grid_columnconfigure(1, weight=2)
+        self.body.grid_rowconfigure(1, weight=1)
 
-        ctk.CTkLabel(body, text="À JOUER ENSUITE (IA)",
-                     font=ctk.CTkFont(size=10, weight="bold"),
-                     text_color=COLORS["text_dim"]).grid(
+        self._title(self.body, "À JOUER ENSUITE (IA)").grid(
             row=0, column=0, sticky="w")
         self.sugg_frame = ctk.CTkScrollableFrame(
-            body, fg_color=COLORS["bg_card"], corner_radius=8)
-        self.sugg_frame.grid(row=1, column=0, sticky="nsew",
-                             padx=(0, 8))
+            self.body, fg_color=COLORS["bg_card"], corner_radius=8)
+        self.sugg_frame.grid(row=1, column=0, sticky="nsew", padx=(0, 8))
 
-        ctk.CTkLabel(body, text="SET EN COURS",
-                     font=ctk.CTkFont(size=10, weight="bold"),
-                     text_color=COLORS["text_dim"]).grid(
+        self._title(self.body, "SET EN COURS").grid(
             row=0, column=1, sticky="w")
         self.timeline = ctk.CTkTextbox(
-            body, fg_color=COLORS["bg_card"],
+            self.body, fg_color=COLORS["bg_card"],
             text_color=COLORS["text"],
             font=ctk.CTkFont(size=11), wrap="none")
         self.timeline.grid(row=1, column=1, sticky="nsew")
         self.timeline.configure(state="disabled")
 
+        # Shown while recording only: the other columns take the room back.
+        self.gest_title = self._title(self.body, "GESTES CAPTÉS (contrôleur)")
+        self.gest_frame = ctk.CTkScrollableFrame(
+            self.body, fg_color=COLORS["bg_card"], corner_radius=8)
+
         self.after(_REFRESH_MS, self._tick)
+
+    @staticmethod
+    def _title(parent, text: str) -> ctk.CTkLabel:
+        return ctk.CTkLabel(parent, text=text,
+                            font=ctk.CTkFont(size=10, weight="bold"),
+                            text_color=COLORS["text_dim"])
 
     # ── Actions ─────────────────────────────────────────────────
 
@@ -78,10 +98,41 @@ class LivePage(ctk.CTkFrame):
             self.status.configure(text="Session arrêtée.")
         else:
             self.session.start()
-            self.btn.configure(text="⏹ Arrêter",
+            self.btn.configure(text="⏹ Arrêter la session",
                                fg_color=COLORS["error"])
             self.status.configure(
                 text="Détection en cours (~1 min de latence Rekordbox)…")
+
+    def _toggle_recording(self):
+        if self.recording.is_running():
+            self._stop_recording()
+            return
+        what = self.recording.start()
+        if not what:
+            self.rec_status.configure(
+                text="Impossible d'enregistrer (Rekordbox ouvert ?).",
+                text_color=COLORS["warning"])
+            return
+        if not self.session.is_running():
+            self._toggle()
+        self._recording_what = what
+        for label in self._gesture_labels.values():
+            label.destroy()
+        self._gesture_labels = {}
+        self.rec_btn.configure(text="■ Arrêter & sauver",
+                               fg_color=COLORS["error"])
+        self.body.grid_columnconfigure(2, weight=1)
+        self.gest_title.grid(row=0, column=2, sticky="w", padx=(8, 0))
+        self.gest_frame.grid(row=1, column=2, sticky="nsew", padx=(8, 0))
+
+    def _stop_recording(self):
+        message, colour = self.recording.stop_and_save()
+        self.rec_btn.configure(text="● Enregistrer le set",
+                               fg_color=COLORS["bg_card"])
+        self.rec_status.configure(text=message, text_color=COLORS[colour])
+        self.gest_title.grid_forget()
+        self.gest_frame.grid_forget()
+        self.body.grid_columnconfigure(2, weight=0)
 
     # ── Rendering loop ──────────────────────────────────────────
 
@@ -92,9 +143,30 @@ class LivePage(ctk.CTkFrame):
                 if snap != self._last_render:
                     self._render(snap)
                     self._last_render = snap
-        except Exception:
-            pass
+            if self.recording.is_running():
+                self._render_recording()
+        except Exception as e:
+            log_warning(f"live page: {e}")
         self.after(_REFRESH_MS, self._tick)
+
+    def _render_recording(self):
+        minutes, seconds = divmod(int(self.recording.elapsed()), 60)
+        self.rec_status.configure(
+            text=f"● {minutes}:{seconds:02d} — {self._recording_what} · "
+                 f"{len(self.recording.tracks)} morceaux · "
+                 f"{sum(self.recording.controls.values())} gestes",
+            text_color=COLORS["success"])
+        for name, count in sorted(self.recording.controls.items(),
+                                  key=lambda item: -item[1]):
+            text = f"{name}  ×{count}"
+            if name in self._gesture_labels:
+                self._gesture_labels[name].configure(text=text)
+            else:
+                label = ctk.CTkLabel(self.gest_frame, text=text, anchor="w",
+                                     font=ctk.CTkFont(size=12),
+                                     text_color=COLORS["text"])
+                label.pack(fill="x", padx=6, pady=1)
+                self._gesture_labels[name] = label
 
     def _render(self, snap: dict):
         if snap.get("error"):

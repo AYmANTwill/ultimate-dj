@@ -1,5 +1,5 @@
 """
-Analysis page — analyze single track or scan entire folder.
+Analysis panel of the Library page — one track or a whole folder.
 Shows BPM, key, energy with progress feedback.
 Includes Stop and Pause/Resume controls.
 """
@@ -21,7 +21,7 @@ from app.ui.fastlist import FastList
 from app.ui.helpers import UiThrottle, font
 
 
-class AnalyzePage(ctk.CTkFrame):
+class AnalyzePanel(ctk.CTkFrame):
 
     def __init__(self, parent):
         super().__init__(parent, fg_color=COLORS["bg_dark"])
@@ -38,12 +38,8 @@ class AnalyzePage(ctk.CTkFrame):
 
     def _build_ui(self):
         ctk.CTkLabel(
-            self, text="Analyze",
-            font=ctk.CTkFont(size=26, weight="bold"),
-            text_color=COLORS["text"],
-        ).pack(anchor="w", padx=30, pady=(24, 4))
-        ctk.CTkLabel(
-            self, text="Detect BPM, key, and energy — results saved to library + MP3 tags",
+            self, text="BPM, clé, structure — enregistrés dans la "
+                       "bibliothèque. Tes fichiers ne sont jamais modifiés.",
             font=ctk.CTkFont(size=13), text_color=COLORS["text_dim"],
         ).pack(anchor="w", padx=30, pady=(0, 16))
 

@@ -1,0 +1,183 @@
+"""Collecting DJ sets: reading each source, and staying polite."""
+import io
+import json
+import urllib.error
+
+import pytest
+
+from app.engine.sets import collect, mixesdb, musicbrainz, store, youtube
+
+PAGE = """== File details ==
+{{Player|https://soundcloud.com/x/set}}
+== Tracklist ==
+;Klangkuenstler
+<list>
+[00] Hans Zimmer - Time
+[03] '''Opener:''' Klangkuenstler - Weltschmerz (Original Mix) [Outworld]
+...
+[011] ? - Wild And Young
+[1:14:30] [[Kobosil]] - RK3 [R Label Group/44]
+[80] ID - ID
+[??] Alignment - Close Your Eyes
+</list>
+;Second DJ
+<list>
+[05] Nico Moreno - Purple Widow (Trym Remix)
+</list>
+== Notes ==
+# Not - A track
+[[Category:2023]]
+[[Category:Klangkuenstler]]
+[[Category:Hard Techno]]
+[[Category:Tracklist: incomplete]]
+"""
+
+
+@pytest.fixture
+def conn():
+    c = store.connect(":memory:")
+    yield c
+    c.close()
+
+
+def test_mixesdb_page():
+    s = mixesdb.parse("7", "2023-05-06 - Klangkuenstler @ Outworld", PAGE)
+    assert (s.dj, s.date, s.styles, s.complete) == (
+        "Klangkuenstler", "2023-05-06", ["Hard Techno"], False)
+    assert [(t.part, t.artist, t.title, t.label, t.minute, t.follows)
+            for t in s.tracks] == [
+        (0, "Hans Zimmer", "Time", "", 0.0, False),
+        (0, "Klangkuenstler", "Weltschmerz (Original Mix)", "Outworld", 3.0,
+         True),
+        (0, "Kobosil", "RK3", "R Label Group/44", 74.5, False),
+        (0, "Alignment", "Close Your Eyes", "", None, False),
+        (1, "Nico Moreno", "Purple Widow (Trym Remix)", "", 5.0, False)]
+
+
+def test_mixesdb_numbered_list():
+    s = mixesdb.parse("8", "2001 - DJ X - Mixtape", (
+        "== Tracklist ==\n# A - One [L]\n# B - Two\n# ?\n# C - Three\n"
+        "[[Category:Tracklist: complete]]"))
+    assert s.complete and s.date == "2001"
+    assert [(t.title, t.follows) for t in s.tracks] == [
+        ("One", False), ("Two", True), ("Three", False)]
+
+
+def test_youtube_reads_chapters_or_description():
+    lines = "\n".join(f"{i:02d}. {i * 4 // 60}:{i * 4 % 60:02d}:00 "
+                      f"Artist {i} – Song {i}" for i in range(1, 8))
+    tracks = youtube.read_tracks(
+        [{"start_time": 0, "title": "Intro"}], "Tracklist\n" + lines)
+    assert len(tracks) == 7
+    assert (tracks[2].artist, tracks[2].title, tracks[2].minute) == (
+        "Artist 3", "Song 3", 12.0)
+    assert youtube.read_tracks([], "Follow me 0:10 - now\n1:00 a - b") == []
+
+
+def test_musicbrainz_release():
+    credit = [{"name": "A", "joinphrase": " & "}, {"name": "B"}]
+    s = musicbrainz.parse({
+        "id": "r", "title": "Mix", "date": "2010", "artist-credit": credit,
+        "media": [{"tracks": [
+            {"title": "One", "length": 240000, "artist-credit": credit},
+            {"title": "Two", "length": 60000, "artist-credit": credit}]}]},
+        "g")
+    assert s.dj == "A & B"
+    assert [(t.minute, t.follows) for t in s.tracks] == [
+        (0.0, False), (4.0, True)]
+
+
+def test_saving_twice_replaces_and_identifies(conn):
+    s = mixesdb.parse("7", "2023-05-06 - Klangkuenstler @ Outworld", PAGE)
+    store.save(conn, [s])
+    store.save(conn, [s])
+    assert store.stats(conn)["sets"] == 1
+    assert store.stats(conn)["transitions"] == 1
+    assert store.identify(conn) == 5
+    assert store.identify(conn) == 0
+    other = s._replace(source_id="9", tracks=[
+        s.tracks[1]._replace(title="Weltschmerz", artist="KLANGKUENSTLER")])
+    store.save(conn, [other])
+    store.identify(conn)
+    assert conn.execute("SELECT COUNT(DISTINCT recording_id) FROM set_tracks "
+                        "WHERE title LIKE 'Weltschmerz%'").fetchone()[0] == 1
+
+
+def test_identify_command_handles_everything_in_batches(
+        monkeypatch, tmp_path):
+    path = tmp_path / "sets.db"
+    c = store.connect(path)
+    store.save(c, [mixesdb.parse(str(i), "2023 - DJ - Mix", PAGE)
+                   for i in range(3)])
+    c.close()
+    monkeypatch.setattr(collect.store, "connect", lambda: store.sqlite3
+                        .connect(str(path)))
+    monkeypatch.setattr(collect, "_IDENTIFY_BATCH", 4)
+    assert collect.identify(1)["identified_now"] == 15
+
+
+def test_mixesdb_queue_resumes_and_never_asks_twice(conn):
+    calls = []
+
+    def get(url, params):
+        calls.append(params)
+        if params.get("list"):
+            more = {} if "cmcontinue" in params else {
+                "continue": {"cmcontinue": "next"}}
+            first = 1 if more else 61
+            return {"query": {"categorymembers": [
+                {"pageid": i} for i in range(first, first + 60)]}, **more}
+        ids = params["pageids"].split("|")
+        return {"query": {"pages": {i: {"title": f"2020 - DJ - {i}",
+                                        "revisions": [{"*": PAGE}]}
+                                    for i in ids}}}
+
+    assert sum(mixesdb.list_pages(get, conn, "Hard Techno")) == 120
+    assert sum(mixesdb.list_pages(get, conn, "Hard Techno")) == 0
+    assert [mixesdb.fetch_next(get, conn) for _ in range(4)] == [
+        50, 50, 20, None]
+    assert all(p["maxlag"] == 5 for p in calls)
+    assert store.stats(conn)["sets"] == 120
+
+
+# ── Politeness ───────────────────────────────────────────────────
+
+class _Answer(io.BytesIO):
+    def __enter__(self):
+        return self
+
+
+def _serve(monkeypatch, answers):
+    def urlopen(request, timeout):
+        answer = answers.pop(0)
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(
+                request.full_url, answer, "no", {"Retry-After": "300"}, None)
+        return _Answer(json.dumps(answer).encode())
+    monkeypatch.setattr(collect.urllib.request, "urlopen", urlopen)
+
+
+def test_every_answer_is_followed_by_a_pause(monkeypatch):
+    slept = []
+    _serve(monkeypatch, [{"a": 1}, {"a": 2}])
+    pacer = collect.Pacer(10.0, sleep=slept.append)
+    pacer.get("http://x", {})
+    pacer.get("http://x", {})
+    assert len(slept) == 2 and min(slept) >= 10.0
+    pacer.pause(took=30.0)
+    assert slept[-1] == 60.0             # a slow server gets longer rests
+
+
+def test_refusals_wait_longer_then_stop(monkeypatch):
+    slept = []
+    _serve(monkeypatch, [429, {"error": {"code": "maxlag"}}, 503, 503, 403])
+    pacer = collect.Pacer(10.0, sleep=slept.append)
+    with pytest.raises(collect.ServerBusy):
+        pacer.get("http://x", {})
+    assert slept == [300.0, 240.0, 480.0, 960.0]
+
+
+def test_a_good_answer_clears_past_refusals(monkeypatch):
+    _serve(monkeypatch, [503, {"ok": 1}])
+    pacer = collect.Pacer(10.0, sleep=lambda s: None)
+    assert pacer.get("http://x", {}) == {"ok": 1} and pacer.refusals == 0

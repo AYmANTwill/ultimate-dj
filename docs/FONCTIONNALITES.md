@@ -2,7 +2,7 @@
 
 Liste de référence, à jour au 31/12/2026. Elle sert de cahier des charges à la
 nouvelle interface : une fonction marquée « garder » doit s'y retrouver.
-Décision du 31/12/2026 : **aucune fonction n'est retirée**. Celles qui n'apportaient
+Décision du 31/12/2026 : **seul FMA est retiré** (jamais utilisé). Celles qui n'apportaient
 rien sont à refaire avec une meilleure méthode ([ARCHITECTURE_AGENT.md](ARCHITECTURE_AGENT.md)).
 
 ## 1. Fonctions IA
@@ -29,7 +29,6 @@ le vrai morceau suivant est-il dans les 10 premiers proposés ?
 | Ancien score de transition | Oui | 12,7 % contre 46,7 % pour le nouveau moteur privé de l'historique | **Garder** en secours sans historique |
 | Scraping 1001tracklists (page Discover, connexion) | **Non** : le site exige une vérification humaine | 0 set récupéré | **Remplacer** la source : MusicBrainz, YouTube, MixesDB |
 | Pipeline d'entraînement, enrichissement auto | **Non**, dépend de 1001tracklists | | **Garder**, à brancher sur les nouvelles sources |
-| FMA Small | Jamais utilisé | 0 morceau | À décider : 8 000 extraits tous genres, sans aucun set |
 | setlist.fm | Oui | 4 sets, ne servait que L2 | **Garder** en complément |
 
 Le 46,7 % utilise des poids appris sur les sets d'un seul DJ, qui range ses
@@ -44,15 +43,15 @@ ruban de structure et forme d'onde colorée · Play / Pause immédiat · cues
 enregistrées, numérotées, touches 1 à 8 · Sync tempo + temps · volume par deck et
 crossfader · bouton « Passer sur A » pour enchaîner sans couper le son · votes F / D / X · espace et Début.
 
-**Live** : morceau joué détecté · suggestions avec raison · déroulé du set ·
-message clair quand un dossier manque à la bibliothèque.
-
-**Record** : morceaux + gestes du contrôleur · fenêtre de sauvegarde (dossier,
-nom, date et numéro automatiques).
+**Live** (Record y est intégré) : morceau joué détecté · suggestions avec raison ·
+déroulé du set · message clair quand un dossier manque à la bibliothèque · bouton
+« Enregistrer le set » : morceaux + gestes du contrôleur, fenêtre de sauvegarde
+(dossier, nom, date et numéro automatiques).
 
 **Library** : tri, filtres, recherche · BPM, clé, Camelot, kbps · Sync · édition
 d'un morceau (BPM verrouillable, note, genre, tags, cues) · doublons · corbeille
-30 jours · export M3U8, Rekordbox XML, Serato · réanalyse.
+30 jours · export M3U8, Rekordbox XML, Serato · réanalyse · vue « Analyser » (un
+fichier ou un dossier, pause, arrêt, journal d'erreurs).
 
 **Download** : URL YouTube, SoundCloud, Spotify, Deezer · recherche par mots-clés ·
 choix des morceaux avant téléchargement · resynchronisation d'une playlist, ordre
@@ -63,8 +62,6 @@ conservé · navigateur intégré · pause et arrêt.
 **Discovery** : style libre, morceaux de départ, garder / rejeter, envoi vers
 Download, écoute d'un extrait.
 
-**Analyze** : analyse d'un dossier choisi.
-
 **Home** : compteurs et derniers imports.
 
 **Paramètres** : dossiers, Spotify, thème, réparation de fichiers, sauvegardes.
@@ -72,16 +69,14 @@ Download, écoute d'un extrait.
 **Transversal** : tâches de fond visibles · raccourcis clavier · édition Lite et
 mises à jour · aucune écriture dans les fichiers audio lors d'un scan.
 
-## 3. Regroupements proposés (à valider)
+## 3. Regroupements faits le 31/12/2026
 
-- **Live + Record** : une seule page. Les deux suivent le même set Rekordbox ;
-  un bouton « Enregistrer » dans Live suffit.
-- **Analyze dans Library** : Sync analyse déjà les nouveaux morceaux ; il reste
-  un bouton « Analyser un dossier ».
+- **Record dans Live** et **Analyze dans Library** : deux pages de moins, aucune
+  fonction perdue.
 
 ## 4. Prévu ensuite
 
-- Mixer en React dans pywebview, puis les autres pages.
 - Identité des morceaux branchée partout (doublons, Discovery, sets).
 - Énergie refaite, enregistrements de set compressés.
 - Agent DJ : s'appuie sur l'enregistreur, la structure et les grilles de temps.
+- Interface React, en dernier, une fois la base solide.

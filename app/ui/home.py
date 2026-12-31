@@ -67,7 +67,7 @@ class HomePage(ctk.CTkFrame):
 
         for label, target, color in [
             ("Synchroniser ma bibliothèque", "Library",  COLORS["accent"]),
-            ("Analyser un dossier",          "Analyze",  COLORS["accent2"]),
+            ("Analyser un dossier",          "Analyser", COLORS["accent2"]),
             ("Découvrir des morceaux",       "Discover", COLORS["success"]),
             ("Construire un setlist",        "Setlist",  COLORS["warning"]),
         ]:
@@ -100,7 +100,12 @@ class HomePage(ctk.CTkFrame):
 
     def _goto(self, page_name: str):
         top = self.winfo_toplevel()
-        if hasattr(top, "_switch_page"):
+        if not hasattr(top, "_switch_page"):
+            return
+        if page_name == "Analyser":          # a view of the Library page
+            top._switch_page("Library")
+            top._page_cache["Library"].show_view(page_name)
+        else:
             top._switch_page(page_name)
 
     def on_show(self):

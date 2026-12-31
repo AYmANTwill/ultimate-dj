@@ -14,8 +14,6 @@ existe, et dans quel ordre construire le reste. Mesures du 31/12/2026.
   de nombres ; deux morceaux d'ambiance proche ont des listes proches.
 - **Empreinte d'identité (Chromaprint)** : une signature qui dit si deux
   fichiers sont le même enregistrement, comme Shazam.
-- **FMA** (Free Music Archive) : 8 000 extraits gratuits de 30 s, tous genres,
-  prévus pour la recherche. Peu de musique de club et aucun set.
 
 ## 2. Pourquoi les couches L1, L2 et L4 n'apportaient rien
 
@@ -67,7 +65,7 @@ artistes homonymes. MusicBrainz fournit ces alias, à ajouter ensuite.
 |---|---|---|---|
 | Rekordbox (local) | 74 sets du DJ | Libre | Déjà utilisé, le plus précieux |
 | MusicBrainz | Mixes DJ, identifiants, alias | Données principales en domaine public (CC0), téléchargement complet | **En premier** |
-| MixesDB | 108 134 pages, électronique | Pages permises aux robots, une toutes les 4 s ; interface de programmation interdite aux robots | **Demander l'accord**, meilleure source de sets |
+| MixesDB | 108 134 pages, électronique | Accord obtenu par Twill. Seule consigne : pas de requêtes trop fréquentes | **Source principale** |
 | YouTube | Chapitres et descriptions, avec l'heure de chaque morceau | Par yt-dlp, texte seul | **Complément** : 4 sets sur 18 avaient une tracklist |
 | NTS Radio | 1 740 émissions, parfois avec l'heure | Interface publique non documentée | Bon, mais styles variés, peu de hard techno |
 | setlist.fm | Concerts et quelques sets | Clé gratuite | Garder en complément |
@@ -75,6 +73,20 @@ artistes homonymes. MusicBrainz fournit ces alias, à ajouter ensuite.
 | Discogs | Mixes officiels | Clé gratuite | À étudier |
 | lsdb.eu | Livesets hard dance | Refuse les robots d'IA | Écarté |
 | trackid.net | Morceaux reconnus dans des sets | Bloque les programmes | Écarté |
+
+### Collecte (fait : `app/engine/sets/`)
+
+    python -m app.engine.sets.collect mixesdb --minutes 600
+    python -m app.engine.sets.collect musicbrainz youtube
+
+- Tout va dans `data/sets.db`, à part de la bibliothèque, avec le texte d'origine
+  pour pouvoir le relire autrement plus tard.
+- Une seule requête à la fois ; 50 mixes par requête chez MixesDB ; au moins 10 s
+  de pause, ou deux fois le temps de réponse si le serveur ralentit ; au premier
+  refus, 2 minutes d'attente, puis le double ; au cinquième d'affilée, arrêt.
+- Reprise là où ça s'est arrêté. Texte seulement, aucun son.
+- Un morceau inconnu entre deux titres coupe l'enchaînement : on n'apprend jamais
+  un « A puis B » qui n'a pas eu lieu.
 
 ## 5. Ambiance
 
