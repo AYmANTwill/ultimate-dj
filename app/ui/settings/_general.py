@@ -185,7 +185,7 @@ class GeneralMixin:
          self._tl_prog_bar,
          self._tl_prog_step) = self._make_progress_row(tl_card)
         # Background refresh of the status row
-        self.after_idle(self._refresh_tl_status)
+        self.after_idle(self._show_saved_tl_session)
 
         # ── Audio section (locked to DJ-grade quality) ───────
         # 320 kbps MP3 is the universal DJ standard. Lower bitrates are
@@ -273,6 +273,21 @@ class GeneralMixin:
             self._sys_labels[label] = val_lbl
         # Defer the synchronous shutil.which lookups
         self.after_idle(self._refresh_system_info)
+
+
+    def _show_saved_tl_session(self):
+        """Age of the saved 1001tracklists session. Reading a date is free;
+        testing the session loads the whole scraper and goes online, which
+        used to freeze this page for seconds."""
+        import time
+        from app.config import DATA_DIR
+        session = DATA_DIR / "tracklists_auth_state.json"
+        if session.exists():
+            days = int((time.time() - session.stat().st_mtime) / 86400)
+            text = f"session enregistrée il y a {days} j"
+        else:
+            text = "(non connecté — clique Login)"
+        self._tl_status.configure(text=text, text_color=COLORS["text_dim"])
 
 
     def _refresh_tl_status(self):

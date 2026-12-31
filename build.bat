@@ -1,7 +1,7 @@
 @echo off
 :: One-shot Windows build — produces dist\UltimateDJ\UltimateDJ.exe
 :: ----------------------------------------------------------------
-:: Prerequisites: Python 3.10+, project deps installed, FFmpeg + Node
+:: Prerequisites: Python 3.11+, project deps installed, FFmpeg + Node
 :: present at runtime (the splash will install them on the user's box
 :: if missing — they're not bundled to keep the .exe under 250 MB).
 ::

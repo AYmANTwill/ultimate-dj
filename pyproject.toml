@@ -8,7 +8,7 @@ version = "1.3.0"
 description = "AI-aware DJ library manager — audio embeddings, frame-precise dual-deck preview, Rekordbox/Serato export"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "Ultimate DJ contributors" },
 ]
@@ -24,8 +24,8 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Topic :: Multimedia :: Sound/Audio :: Analysis",
     "Topic :: Multimedia :: Sound/Audio :: Players",
 ]
@@ -68,7 +68,7 @@ ultimate-dj = "run:main"
 # ── Ruff (linter + formatter) ────────────────────────────────
 [tool.ruff]
 line-length = 88
-target-version = "py310"
+target-version = "py311"
 src = ["app", "tests"]
 extend-exclude = ["data", "downloads", ".venv", ".pytest_cache"]
 
@@ -80,7 +80,6 @@ select = ["E", "F", "W", "B", "UP", "I"]
 ignore = [
     "E501",   # line too long — we wrap by hand, not blindly
     "B008",   # function call in default arg — used in CTk wrappers
-    "UP038",  # isinstance(x, (A, B)) → x | y, breaks 3.10
 ]
 
 [tool.ruff.lint.per-file-ignores]

@@ -137,3 +137,24 @@ def test_scan_screens_never_call_the_tag_writer(module):
     whatever the settings say."""
     source = (ROOT / "app" / "ui" / module).read_text(encoding="utf8")
     assert "write_tags" not in source
+
+
+def test_a_failing_deep_backend_never_stores_a_lite_vector(monkeypatch):
+    """It once filled the library with lite vectors labelled 'clap'."""
+    from app.engine import embeddings
+
+    def broken(path):
+        raise RuntimeError("model unavailable")
+    monkeypatch.setattr(embeddings, "_embed_clap", broken)
+    with pytest.raises(RuntimeError):
+        embeddings.embed("/x.wav", "clap")
+
+
+def test_listing_backends_does_not_load_pytorch():
+    import subprocess
+    import sys
+    code = ("import sys; from app.engine import embeddings as e; "
+            "e.list_backends(); print('torch' in sys.modules)")
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
+                         capture_output=True, text=True, timeout=60)
+    assert out.stdout.strip() == "False", out.stderr

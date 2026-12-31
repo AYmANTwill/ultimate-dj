@@ -414,6 +414,10 @@ where the L1 and L4 signals brought no measurable gain on real sets.
   during analysis, one decode per track, low-latency WASAPI output.
 - **Discovery rebuilt on Deezer** — Spotify retired its recommendations.
 - **yt-dlp renews itself** daily when running from source.
+- **Python 3.12** project environment, Settings no longer loads PyTorch to
+  open, and a failing CLAP model is reported instead of being replaced by
+  the lite fingerprint. The CLAP gain announced in v1.6 came from vectors
+  that were actually lite, so it does not hold.
 - **Repair** handles prepended ID3 tags bigger than 256 KB (artwork).
 
 ### Editions

@@ -53,26 +53,15 @@ Backend = Literal["lite", "clap", "panns", "auto"]
 
 # ── Backend availability detection ───────────────────────────────
 
-_backend_cache: dict[str, bool] = {}
+_BACKEND_PACKAGES = {"clap": ("transformers", "torch"),
+                     "panns": ("panns_inference",)}
 
 
 def _has(name: str) -> bool:
-    """Check (cached) whether a heavy optional backend is importable."""
-    if name in _backend_cache:
-        return _backend_cache[name]
-    try:
-        if name == "clap":
-            import transformers  # noqa: F401
-            import torch  # noqa: F401
-            _backend_cache[name] = True
-        elif name == "panns":
-            import panns_inference  # noqa: F401
-            _backend_cache[name] = True
-        else:
-            _backend_cache[name] = False
-    except Exception:
-        _backend_cache[name] = False
-    return _backend_cache[name]
+    """Whether an optional backend is installed. Looks the packages up
+    without importing them: loading PyTorch just to ask takes seconds."""
+    from importlib.util import find_spec
+    return all(find_spec(package) for package in _BACKEND_PACKAGES[name])
 
 
 def list_backends() -> list[str]:
@@ -271,9 +260,11 @@ def _embed_clap(path: str) -> np.ndarray:
     # CLAP wants 48kHz mono
     y, sr = librosa.load(path, sr=48000, mono=True, duration=10,
                           res_type="polyphase")
-    inputs = proc(audios=y, sampling_rate=48000, return_tensors="pt")
+    inputs = proc(audio=y, sampling_rate=48000, return_tensors="pt")
     with torch.no_grad():
-        emb = model.get_audio_features(**inputs).cpu().numpy()[0]
+        out = model.get_audio_features(**inputs)
+    # transformers 5 wraps the features in an output object
+    emb = getattr(out, "pooler_output", out).cpu().numpy()[0]
     # CLAP gives 512-d; downsize to our standard 256 by averaging pairs
     # so the rest of the pipeline doesn't care about backend.
     if emb.size > EMBED_DIM:
@@ -310,8 +301,10 @@ def _embed_panns(path: str) -> np.ndarray:
 
 def embed(path: str, backend: Backend = "auto") -> np.ndarray:
     """Compute an embedding for one audio file. Returns a (EMBED_DIM,)
-    L2-normalised float32 vector. Returns zeros on hard failure rather
-    than raising — keeps bulk encoders crash-resistant."""
+    L2-normalised float32 vector, zeros when the file cannot be read.
+
+    Raises when a deep backend (CLAP, PANNs) fails: a lite vector stored in
+    its place would not be comparable with the others."""
     chosen = backend
     if chosen == "auto":
         chosen = best_backend()
@@ -322,13 +315,10 @@ def embed(path: str, backend: Backend = "auto") -> np.ndarray:
             return _embed_panns(path)
         return _embed_lite(path)
     except Exception as e:
-        log_warning(f"embed({Path(path).name}, {chosen}) failed: {e} — "
-                     f"falling back to lite")
-        try:
-            return _embed_lite(path)
-        except Exception as e2:
-            log_warning(f"embed lite fallback also failed: {e2}")
-            return np.zeros(EMBED_DIM, dtype=DTYPE)
+        log_warning(f"embed({Path(path).name}, {chosen}) failed: {e}")
+        if chosen != "lite":
+            raise
+        return np.zeros(EMBED_DIM, dtype=DTYPE)
 
 
 def cosine(a: np.ndarray, b: np.ndarray) -> float:

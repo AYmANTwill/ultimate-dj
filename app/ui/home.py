@@ -111,7 +111,10 @@ class HomePage(ctk.CTkFrame):
             ("Doublons",          "…", COLORS["text_dim"]),
             ("Dossier musique",   "…", COLORS["accent2"]),
         ])
-        threading.Thread(target=self._compute_stats, daemon=True).start()
+        # Through after(): Home opens before mainloop() runs, and a worker
+        # finishing earlier than that could not post its numbers.
+        self.after(50, lambda: threading.Thread(
+            target=self._compute_stats, daemon=True).start())
 
     def _compute_stats(self):
         try:

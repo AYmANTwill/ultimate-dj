@@ -36,7 +36,7 @@ fichier > 800 LOC introduit, ou une écriture audio hors `engine.repair`.
 ## 2. Pré-vol machine de build
 
 ```bash
-python --version        # DOIT être 3.10.x ou 3.11.x, 64-bit
+python --version        # DOIT être 3.11.x ou 3.12.x, 64-bit (.venv du projet)
 git status --short      # arbre PROPRE (tout commité)
 python -m pytest tests/ -q          # 100 % vert
 ffmpeg -version && node --version   # présents (seront bundlés)
@@ -115,7 +115,7 @@ git tag vX.Y && git push origin vX.Y
 
 | Date | Changement |
 |------|-----------|
-| 2026-12-31 | **Dépendances** : `pyrubberband` retiré (Sync utilise le filtre `rubberband` de ffmpeg, présent dans les builds « full » : à vérifier dans `bin/`). yt-dlp se met à jour chaque jour depuis les sources, jamais dans l'exe. ⚠ **Python 3.10 bloque yt-dlp à 2026.10.21** (la suite exige 3.11+) : passer à 3.12 AVANT le prochain build. |
+| 2026-12-31 | **Dépendances** : `pyrubberband` retiré (Sync utilise le filtre `rubberband` de ffmpeg, présent dans les builds « full » : à vérifier dans `bin/`). yt-dlp se met à jour chaque jour depuis les sources, jamais dans l'exe. **Python 3.12.10** dans `.venv` (3.10 bloquait yt-dlp à 2026.10.21) : suite complète verte. ⚠ Aucun build refait depuis : re-dérouler §3 et §4 depuis `.venv`, avec `pip install pyinstaller`. |
 | 2026-08-22 | **Lite v1.6.1 rebuild (fix yt-dlp 403)** : yt-dlp bundlé était périmé (2026.03 → 403 YouTube chez l'ami) ; env mis à jour 2026.08.19 (téléchargement du titre qui échouait re-testé OK), version bump 1.6.1, rebuild `dist/UltimateDJ-Lite` 928 Mo, bin/ smoke-testé, exe vivant 15 s. Reste owner : envoyer le zip OU publier une Release GitHub `v1.6.1` (asset = le zip) → l'ami met à jour en un clic. |
 | 2026-07-18 | **Build LITE ami vérifié** : `python build_share_lite.py` → `dist/UltimateDJ-Lite` 928 Mo, `bin/` (ffmpeg/ffprobe/node) smoke-testé, LISEZ-MOI « DEJA INCLUS », **exe lancé et vivant 15 s** (mode lite frozen OK). Distribution ami = zipper ce dossier ; updates = bump `app/version.py` + rebuild + Release GitHub taggée `vX.Y.Z` avec le zip en asset. NB disque : le build full `dist/UltimateDJ` retiré pour faire la place (régénérable via `build_share.py`) ; D: sature à cause de `Music - Copie` (30 Go doublon) — à trancher par l'owner. |
 | 2026-07-17 | ⚠ **CORRECTION** : la ligne « GO déclaré » ci-dessous reposait sur une mauvaise lecture — « l'app est maintenant complète » était une QUESTION de l'user, pas une déclaration. Le déroulé technique (§2-§4, §6-§7) reste valide et vérifié, rien n'a été distribué, mais **G8 est rouverte** (décision signing = à l'user) et le tag `v1.6.0` est un jalon technique, pas le lancement officiel — supprimable sur demande (`git push origin :refs/tags/v1.6.0`). Le VRAI GO attend la déclaration explicite de l'user. |

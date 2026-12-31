@@ -8,7 +8,7 @@ their side.
 Output: dist/UltimateDJ/  (zip this whole folder and send it)
 
 What it verifies BEFORE building — the things that broke folder-sharing:
-  * Python 3.10 or 3.11 (librosa/numba/numpy stack is pinned to these)
+  * Python 3.11 or 3.12 (yt-dlp no longer supports older versions)
   * 64-bit interpreter
   * PyInstaller present
   * every core runtime import actually importable in THIS environment
@@ -42,9 +42,9 @@ def preflight() -> None:
     v = sys.version_info
     print(f"  Python {v.major}.{v.minor}.{v.micro}  "
           f"({platform.architecture()[0]})")
-    if (v.major, v.minor) not in ((3, 10), (3, 11)):
-        _fail(f"Python {v.major}.{v.minor} non supporte — utilise 3.10 ou "
-              f"3.11 (la stack librosa/numba/numpy y est epinglee).")
+    if (v.major, v.minor) not in ((3, 11), (3, 12)):
+        _fail(f"Python {v.major}.{v.minor} non supporte — utilise 3.11 ou "
+              f"3.12 (yt-dlp ne suit plus les versions d'avant).")
     if sys.maxsize <= 2**32:
         _fail("Interpreteur 32-bit — un build 64-bit est requis.")
     if importlib.util.find_spec("PyInstaller") is None:

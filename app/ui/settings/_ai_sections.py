@@ -434,7 +434,9 @@ class AISectionsMixin:
                 n_pairs = cooccurrence.pair_count(get_connection())
                 fb_n = feedback.count().get("total", 0)
                 try:
-                    import torch  # noqa
+                    from importlib.util import find_spec
+                    if find_spec("torch") is None:
+                        raise ImportError("torch")
                     has_torch = True
                 except ImportError:
                     has_torch = False
