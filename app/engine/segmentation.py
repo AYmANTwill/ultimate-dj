@@ -21,6 +21,7 @@ landing on a phrase, split a long passage into parts.
                                  before: "up", "down" or "same"
         grid                     beat grid used (see engine.beatgrid)
         levels                   int8 array (beats, 4), see pack_levels
+        sound                    engine.mood.Sound of the fullest passages
         duration                 seconds
 
 Pure signal analysis, read-only on the audio file.
@@ -31,7 +32,7 @@ from pathlib import Path
 
 import numpy as np
 
-from app.engine import beatgrid, waveform
+from app.engine import beatgrid, mood, waveform
 from app.engine.embeddings import _decode_audio
 from app.logger import log_warning
 
@@ -71,7 +72,7 @@ def detect_structure(path: str, grid: list | None = None,
     `grid` and `bpm` save re-measuring what is already known."""
     out = {"intro_end": 0.0, "outro_start": 0.0, "drops": [],
            "sections": [], "grid": grid or [], "duration": 0.0,
-           "levels": None}
+           "levels": None, "sound": None}
     try:
         y, _ = _decode_audio(path, target_sr=_SR, max_seconds=None)
     except Exception as e:
@@ -87,8 +88,9 @@ def detect_structure(path: str, grid: list | None = None,
         return out
     beats = beatgrid.beat_times(grid, duration)
     levels = beat_levels(band_energy(y), _SR / _HOP, beats)
-    return {**out, "grid": grid, "levels": pack_levels(levels),
-            **describe(levels, beats, duration)}
+    found = describe(levels, beats, duration)
+    return {**out, "grid": grid, "levels": pack_levels(levels), **found,
+            "sound": mood.measure(y, _SR, found["sections"])}
 
 
 def band_energy(y: np.ndarray) -> np.ndarray:

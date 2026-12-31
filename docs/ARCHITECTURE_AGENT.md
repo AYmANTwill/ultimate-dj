@@ -88,18 +88,37 @@ artistes homonymes. MusicBrainz fournit ces alias, à ajouter ensuite.
 - Un morceau inconnu entre deux titres coupe l'enchaînement : on n'apprend jamais
   un « A puis B » qui n'a pas eu lieu.
 
-## 5. Ambiance
+### Moment et partie utilisée (`app/engine/sets/align.py`)
 
-1. Vrais vecteurs audio par morceau, sur trois passages choisis grâce à la
-   structure (groove, drop, outro) plutôt qu'au hasard.
-2. Profil lisible : énergie refaite à partir des niveaux par temps, brillance,
-   densité, présence de voix, « sombre / joyeux / hypnotique / agressif ».
-3. État du set : où en est l'ambiance sur les 5 à 10 derniers morceaux, et dans
-   quel sens elle va (monte, tient, redescend).
+- **Moment d'entrée** : écrit dans 49 % des lignes MixesDB (à la minute), et
+  toujours sur YouTube et MusicBrainz. Un morceau reste 3 minutes en médiane.
+- **Partie utilisée** : écrite nulle part. Il faut le son du set et celui du
+  morceau ; `MixPrint.locate()` rend le moment, la partie et la vitesse.
+- Mix fabriqué (réponses connues) : 7 morceaux sur 7, à 0,05 s près, 3 absents
+  sur 3 refusés. Trois vrais sets : avec la règle « 60 s et score 0,5 », 7
+  détections dont 6 sont des morceaux du DJ dans son propre set. Le nombre de
+  morceaux manqués n'est pas connu.
+- Reste à décider : d'où vient le son des sets. Rien n'est téléchargé.
 
-Jugement : l'agent doit retrouver, parmi des intrus **du même tempo et du même
-style**, le morceau réellement joué. C'est le test qui isole l'ambiance ; le
-test actuel laisse le tempo et le dossier répondre à sa place.
+## 5. Ambiance (fait : `app/engine/mood.py`)
+
+- **Énergie** 0-10 : distorsion, mouvement, brillance, densité, niveau, tempo.
+  Médianes : Cloud Techno 0,5, French Touch 1,7, Speedy Garage 5,2, Free Party
+  7,6, NIKOLINA 9,6 (l'ancienne donnait 10 partout).
+- **Profil** 0-100 : sombre, agressif, hypnotique, avec voix, mélodique, lu par
+  le vrai CLAP. **Vecteur** de 512 nombres par morceau.
+
+Test sur les choix réels du DJ, face à des intrus du même tempo :
+
+| Intrus | Hasard | Vecteur seul | Habitudes + clé | + vecteur |
+|---|---|---|---|---|
+| Même dossier | 50 % | 52 % | 78 % | 76 % |
+| Toute la bibliothèque | 50 % | 67 % | 77 % | **81 %** |
+
+L'ambiance remplace le rangement en dossiers, elle ne l'améliore pas. Dans
+l'app, sans « Dossier », elle fait passer le top 10 de 29,4 % à 32,4 % ; avec, rien
+ne change : elle est donc désactivée par défaut. Reste l'état du set (monte,
+tient, redescend), à apprendre avec le modèle de séquence.
 
 ## 6. Modèle de séquence
 
@@ -111,9 +130,8 @@ style général vient des autres, le goût vient de lui.
 
 1. **Identité** : fait. Reste à l'utiliser dans les doublons, Discovery, la
    co-occurrence et l'import des sets.
-2. **Collecte** : un format unique de set, MusicBrainz, YouTube, puis MixesDB
-   après accord. Entraînement relancé quand assez de nouveaux sets arrivent.
-3. **Ambiance** : vecteurs, énergie, profil ; page pour vérifier à l'oreille.
+2. **Collecte** : en cours (MixesDB, YouTube, MusicBrainz). Entraînement relancé quand assez de nouveaux sets arrivent.
+3. **Ambiance** : fait, à vérifier à l'oreille par Twill.
 4. **Co-occurrence** refaite sur enregistrements identifiés, tous sites confondus.
 5. **Modèle de séquence**, comparé au moteur actuel ; il ne le remplace que s'il
    fait mieux.

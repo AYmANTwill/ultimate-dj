@@ -85,7 +85,8 @@ def test_saved_model_is_reused_until_history_grows(model):
     tracks = model.lib.tracks
     saved = json.loads(json.dumps(model.saved()))
     same = recommender.Recommender(tracks, _history(tracks), saved)
-    assert same.weights.tolist() == model.weights.tolist()
+    key = recommender.DEFAULT_CRITERIA
+    assert same.weights[key].tolist() == model.weights[key].tolist()
     more = recommender.Recommender(tracks, _history(tracks, sets=20), saved)
     assert more.trained_on > model.trained_on
 
@@ -117,11 +118,41 @@ def test_leaving_the_folder_out_opens_other_crates():
 
 def test_all_criteria_is_the_same_as_none_given(model):
     track = model.lib.tracks[3]
-    everything = frozenset(recommender.CRITERIA)
+    everything = recommender.DEFAULT_CRITERIA
     assert [s.track["path"] for s in model.suggest(track)] == [
         s.track["path"] for s in model.suggest(track, criteria=everything)]
     named = {f for group in recommender.CRITERIA.values() for f in group}
     assert named == set(recommender.FEATURES)
+
+
+def test_mood_brings_tracks_that_sound_alike():
+    """Two sounds spread over both crates; sets stay in one sound."""
+    from app.engine import mood
+    rng = np.random.default_rng(0)
+    sounds = rng.normal(size=(2, 512))
+    tracks = _tracks()
+    for i, t in enumerate(tracks):
+        t["bpm"], t["camelot"] = 130, "8A"
+        t["mood_vec"] = mood.pack(sounds[i % 2] + rng.normal(
+            size=512) * 0.4)
+    history = []
+    for n in range(16):
+        pool = [t for i, t in enumerate(tracks) if i % 2 == n % 2]
+        history.append({"date": str(n), "tracks": [
+            pool[i] for i in rng.permutation(30)[:14]]})
+    m = recommender.Recommender(tracks, history)
+    found = m.suggest(tracks[4], limit=10, criteria=frozenset({"mood"}))
+    assert all(tracks.index(s.track) % 2 == 0 for s in found)
+    assert "ambiance proche" in found[0].reason
+
+
+def test_each_choice_of_criteria_is_trained_once_and_saved(model):
+    chosen = frozenset({"tempo", "history"})
+    model.suggest(model.lib.tracks[0], criteria=chosen)
+    first = model.weights[chosen]
+    model.suggest(model.lib.tracks[1], criteria=chosen)
+    assert model.weights[chosen] is first
+    assert "history+tempo" in model.saved()["weights"]
 
 
 def test_too_little_history_is_refused():

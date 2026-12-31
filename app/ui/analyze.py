@@ -264,8 +264,9 @@ class AnalyzePanel(ctk.CTkFrame):
                 log_error(f"analyze_track failed: {path}", e)
                 self.after(0, lambda p=path, e=e: self._add_error_row(p, str(e)))
 
-        from app.engine import rekordbox_bridge
+        from app.engine import mood, rekordbox_bridge
         rekordbox_bridge.import_analysis(conn)
+        mood.describe_in_background()
 
         done = len(results)
 

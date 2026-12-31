@@ -181,6 +181,9 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             # int8 (beats x 4 bands), half dB below the track's loud beats:
             # sections can be recomputed from it without the audio.
             ("beat_levels",    "BLOB"),
+            # engine.mood: {mood: 0-100} and 512 half floats
+            ("mood",           "TEXT"),
+            ("mood_vec",       "BLOB"),
         ]:
             if col not in existing_cols:
                 try:
@@ -324,6 +327,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
         ("analysis_source", "TEXT"),
         ("sections",       "TEXT"),
         ("beat_levels",    "BLOB"),
+        ("mood",           "TEXT"),
+        ("mood_vec",       "BLOB"),
     ]:
         if col not in existing_cols:
             try:
@@ -379,7 +384,9 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
                                   THEN tracks.key ELSE :key END,
             camelot        = CASE WHEN tracks.analysis_source = 'rekordbox'
                                   THEN tracks.camelot ELSE :camelot END,
-            energy         = :energy,
+            -- engine.mood refines the energy once it has listened
+            energy         = CASE WHEN tracks.mood_vec IS NULL
+                                  THEN :energy ELSE tracks.energy END,
             duration       = :duration,
             key_confidence = :key_confidence,
             beat_grid      = COALESCE(:beat_grid, tracks.beat_grid),

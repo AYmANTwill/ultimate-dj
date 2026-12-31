@@ -28,14 +28,15 @@ from typing import NamedTuple
 import numpy as np
 
 from app.config import DATA_DIR, to_camelot
+from app.engine import mood
 from app.logger import log_info, log_warning
 
 _MODEL_FILE = DATA_DIR / "models" / "next_track.json"
-_VERSION = 2
+_VERSION = 3
 
 FEATURES = ("bpm_gap", "bpm_gap_small", "bpm_up", "key_gap", "same_folder",
             "played_together", "times_played", "played_recently",
-            "set_folder", "set_bpm_gap")
+            "set_folder", "set_bpm_gap", "mood_near", "mood_set")
 
 # What the DJ can switch on and off, and the signals behind each.
 CRITERIA = {
@@ -43,9 +44,14 @@ CRITERIA = {
     "tempo": ("bpm_gap", "bpm_gap_small", "bpm_up", "set_bpm_gap"),
     "key": ("key_gap",),
     "folder": ("same_folder", "set_folder"),
+    "mood": ("mood_near", "mood_set"),
 }
-_TIE_BREAK = 1e-3            # ignored signals only order perfect ties
+# Mood repeats what well-kept folders already say, so it is off by default. It
+# takes over from them when folders are ignored.
+DEFAULT_CRITERIA = frozenset({"history", "tempo", "key", "folder"})
 _SAMPLE = 400                # real transitions kept to grade any criteria
+
+_MOOD_NEAR = 95              # closest 5 % of the library
 
 _MIN_SET = 4                 # shorter sessions are tests, not sets
 _MIN_MOVES = 150             # below that, habits are not measurable
@@ -79,6 +85,16 @@ class _Library:
         self.name = np.unique([_normalise_title(t.get("title") or "")
                                or t["path"] for t in tracks],
                               return_inverse=True)[1]
+
+        vectors = [mood.unpack(t.get("mood_vec")) for t in tracks]
+        heard = [v for v in vectors if v is not None]
+        # Centred on this library: what makes a track stand out in it.
+        centre = np.mean(heard, axis=0) if heard else 0.0
+        self.mood = np.zeros((len(tracks), 512), dtype=np.float32)
+        for i, v in enumerate(vectors):
+            if v is not None:
+                v = v - centre
+                self.mood[i] = v / (np.linalg.norm(v) + 1e-9)
 
     def key_gap(self, a: int) -> np.ndarray:
         """Steps on the Camelot wheel, 3 when a key is unknown."""
@@ -133,6 +149,8 @@ def _features(lib: _Library, habits: _Habits, played: list[int]) -> np.ndarray:
         np.exp((habits.last - habits.sets) / 8.0),
         (lib.folder[:, None] == lib.folder[recent]).mean(axis=1),
         np.minimum(drift, 15),
+        lib.mood @ lib.mood[current],
+        lib.mood @ lib.mood[recent].mean(axis=0),
     ], axis=1).astype(np.float64)
 
 
@@ -194,42 +212,60 @@ def _fit(examples: np.ndarray, steps: int = 400) -> np.ndarray:
 
 
 class Recommender:
-    """A trained model plus the DJ's habits, ready to answer."""
+    """The DJ's habits, and one set of weights per choice of criteria."""
 
     def __init__(self, tracks: list[dict], history: list[dict],
                  saved: dict | None = None) -> None:
         self.lib = _Library(tracks)
-        sets = _to_sets(self.lib, history)
-        self.moves = sum(len(s) - 1 for s in sets)
+        self._sets = _to_sets(self.lib, history)
+        self.moves = sum(len(s) - 1 for s in self._sets)
         if self.moves < _MIN_MOVES:
             raise ValueError(f"only {self.moves} transitions in the history")
+        self._examples: np.ndarray | None = None
+        self._training = threading.Lock()
+        self.heard = int((np.abs(self.lib.mood).sum(axis=1) > 0).sum())
         if (saved and saved.get("version") == _VERSION
-                and self.moves <= saved["moves"] * _RETRAIN_GROWTH):
+                and self.moves <= saved["moves"] * _RETRAIN_GROWTH
+                and self.heard <= saved["heard"] * _RETRAIN_GROWTH):
             self.trained_on = saved["moves"]
-            self.weights = np.array(saved["weights"])
+            self.heard = saved["heard"]
+            self.weights = {frozenset(k.split("+")): np.array(w)
+                            for k, w in saved["weights"].items()}
             self.sample = np.array(saved["sample"])
         else:
-            examples = _examples(self.lib, sets)
             self.trained_on = self.moves
-            self.weights = _fit(examples)
-            real = examples[:, 0]
+            self.weights = {}
+            real = self._load_examples()[:, 0]
             step = max(1, len(real) // _SAMPLE)
             self.sample = np.round(real[::step], 3)
+            self._weights_for(DEFAULT_CRITERIA)
         self.habits = _Habits(len(tracks))
-        for played in sets:
+        for played in self._sets:
             self.habits.add(played)
+
+    def _load_examples(self) -> np.ndarray:
+        if self._examples is None:
+            self._examples = _examples(self.lib, self._sets)
+        return self._examples
+
+    def _weights_for(self, criteria: frozenset[str]) -> np.ndarray:
+        """Learned for these criteria alone: without folders, tempo and mood
+        have to weigh more. Trained once, a few seconds, then kept."""
+        with self._training:
+            if criteria not in self.weights:
+                kept = [i for i, name in enumerate(FEATURES)
+                        if any(name in CRITERIA[c] for c in criteria)]
+                weights = np.zeros(len(FEATURES))
+                weights[kept] = _fit(self._load_examples()[:, :, kept])
+                self.weights[criteria] = weights
+            return self.weights[criteria]
 
     def saved(self) -> dict:
         return {"version": _VERSION, "moves": self.trained_on,
-                "weights": self.weights.tolist(),
+                "heard": self.heard,
+                "weights": {"+".join(sorted(k)): w.tolist()
+                            for k, w in self.weights.items()},
                 "sample": self.sample.tolist()}
-
-    def _weights_for(self, criteria: frozenset[str] | None) -> np.ndarray:
-        if not criteria or criteria >= CRITERIA.keys():
-            return self.weights
-        kept = {f for name in criteria for f in CRITERIA[name]}
-        return self.weights * np.array(
-            [1.0 if f in kept else _TIE_BREAK for f in FEATURES])
 
     def _indexes(self, tracks: list[dict]) -> list[int]:
         found = (self.lib.index.get(_norm(t["path"])) for t in tracks)
@@ -240,7 +276,7 @@ class Recommender:
              ) -> tuple[np.ndarray, np.ndarray]:
         """(utility, score) of every track after played[-1], 👍 / 👎
         included. Scores stop at 100; utility ranks without ties."""
-        weights = self._weights_for(criteria)
+        weights = self._weights_for(criteria or DEFAULT_CRITERIA)
         out = _features(self.lib, self.habits, played) @ weights
         scale = np.percentile(self.sample @ weights, np.arange(101))
         point = (scale[90] - scale[10]) / 100
@@ -296,6 +332,9 @@ class Recommender:
             facts.append("double tempo")
         if lib.key_gap(a)[b] <= 1:
             facts.append("clé compatible")
+        near = lib.mood @ lib.mood[a]
+        if near[b] > 0 and near[b] >= np.percentile(near, _MOOD_NEAR):
+            facts.append("ambiance proche")
         if lib.folder[a] == lib.folder[b]:
             facts.append("même dossier")
         if habits.plays[b] >= 3:
@@ -327,7 +366,7 @@ def get(conn: sqlite3.Connection) -> Recommender | None:
     answer at once; new sets are picked up in the background."""
     global _built_at
     state = tuple(conn.execute(
-        "SELECT COUNT(*), MAX(added_at) FROM tracks "
+        "SELECT COUNT(*), MAX(added_at), COUNT(mood_vec) / 100 FROM tracks "
         "WHERE COALESCE(source, 'user') = 'user'").fetchone())
     with _lock:
         if state != _built:
@@ -344,6 +383,11 @@ def _refresh(state: tuple) -> None:
     _build(get_connection(), state)
 
 
+def _save(model: Recommender) -> None:
+    _MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
+    _MODEL_FILE.write_text(json.dumps(model.saved()), encoding="utf8")
+
+
 def _build(conn: sqlite3.Connection, state: tuple) -> None:
     global _model, _built, _built_at
     from app.engine import rekordbox_bridge
@@ -355,8 +399,7 @@ def _build(conn: sqlite3.Connection, state: tuple) -> None:
                  if _MODEL_FILE.exists() else None)
         model = Recommender(tracks, rekordbox_bridge.play_history(), saved)
         if saved != model.saved():
-            _MODEL_FILE.parent.mkdir(parents=True, exist_ok=True)
-            _MODEL_FILE.write_text(json.dumps(model.saved()), encoding="utf8")
+            _save(model)
             log_info(f"recommender: trained on {model.moves} transitions")
     except ValueError as e:
         log_info(f"recommender: off, {e}")
@@ -369,7 +412,13 @@ def suggest(conn: sqlite3.Connection, track: dict, played: list[dict] = (),
             limit: int = 10, criteria: frozenset[str] | None = None
             ) -> list[Suggestion] | None:
     model = get(conn)
-    return model.suggest(track, played, limit, criteria) if model else None
+    if model is None:
+        return None
+    known = len(model.weights)
+    found = model.suggest(track, played, limit, criteria)
+    if len(model.weights) > known:
+        _save(model)
+    return found
 
 
 def score(conn: sqlite3.Connection, a: dict, b: dict) -> float | None:

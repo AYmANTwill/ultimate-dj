@@ -22,8 +22,9 @@ le vrai morceau suivant est-il dans les 10 premiers proposés ?
 | Enregistreur de set (FLX4) | Oui : 49 morceaux, 449 464 gestes le 11/09 | 73 Mo pour un set, gestes en double | **Garder**, alléger |
 | Votes 👍 / 👎 | Oui | 2 votes manuels à ce jour | **Garder**, un seul usage : corriger les suggestions |
 | Tonalité (hors Rekordbox) | Moyen | juste environ une fois sur deux | **Garder**, Rekordbox prioritaire |
-| Énergie | **Non** | 87 % des morceaux à 10 / 10 | **Refaire** à partir des niveaux par mesure |
-| L1 Empreintes audio | Faussé : du calcul de secours étiqueté CLAP | 13,0 % sans, 12,7 % avec ; vrai CLAP : aucun gain | **Refaire** : vrais vecteurs, jugés sur l'ambiance |
+| Énergie | Oui, refaite | de 0,2 à 9,6 ; suit bien les styles | **Garder** |
+| Ambiance (sombre, agressif, hypnotique, voix, mélodique) | Oui | +3 points dans le top 10 quand on ignore les dossiers | **Garder** |
+| L1 Empreintes audio | Faussé : du calcul de secours étiqueté CLAP | 13,0 % sans, 12,7 % avec ; vrai CLAP : aucun gain | **Refait** : `engine/mood.py` |
 | L2 Co-occurrence 1001tracklists | À l'arrêt | 12,7 % avec et sans ; 62 morceaux de la bibliothèque concernés | **Refaire** avec des milliers de sets bien identifiés |
 | L4 Modèle siamois | Oui | 0,7 % seul ; 13,0 % sans, 12,7 % avec | **Refaire** : lire tout le set, pas deux morceaux |
 | Ancien score de transition | Oui | 12,7 % contre 46,7 % pour le nouveau moteur privé de l'historique | **Garder** en secours sans historique |
@@ -37,8 +38,8 @@ de dossier, le même moteur fait 15,7 %, encore devant l'ancien score.
 
 ## 2. Fonctions validées à retrouver dans la nouvelle interface
 
-**Mixer** : bibliothèque filtrable · suggestions avec leur raison, basées au choix sur l'historique, le tempo, la clé ou
-le dossier · deux decks ·
+**Mixer** : bibliothèque filtrable · suggestions avec leur raison, basées au choix sur l'historique, le tempo, la clé,
+le dossier ou l'ambiance · deux decks ·
 ruban de structure et forme d'onde colorée · Play / Pause immédiat · cues
 enregistrées, numérotées, touches 1 à 8 · Sync tempo + temps · volume par deck et
 crossfader · bouton « Passer sur A » pour enchaîner sans couper le son · votes F / D / X · espace et Début.
@@ -77,6 +78,6 @@ mises à jour · aucune écriture dans les fichiers audio lors d'un scan.
 ## 4. Prévu ensuite
 
 - Identité des morceaux branchée partout (doublons, Discovery, sets).
-- Énergie refaite, enregistrements de set compressés.
+- Enregistrements de set compressés.
 - Agent DJ : s'appuie sur l'enregistreur, la structure et les grilles de temps.
 - Interface React, en dernier, une fois la base solide.

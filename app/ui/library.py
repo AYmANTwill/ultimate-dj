@@ -814,8 +814,9 @@ class LibraryPage(ctk.CTkFrame):
                     task_registry.update(
                         task.id, progress=i / n, eta_s=eta_s,
                         message=f"{i}/{n}  ·  {Path(path).name[:32]}")
-            from app.engine import rekordbox_bridge
+            from app.engine import mood, rekordbox_bridge
             rekordbox_bridge.import_analysis(conn)
+            mood.describe_in_background()
             if n > 0:
                 task_registry.complete(
                     task.id, success=(errs == 0),

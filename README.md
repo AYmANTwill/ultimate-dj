@@ -409,12 +409,17 @@ where the L1 and L4 signals brought no measurable gain on real sets.
 - **Structure v4** — 0 to N drops per track, including a drop that follows a
   thinner groove rather than a full break. Tracks that never empty out are
   split at their one-beat stops.
+- **Energy and mood** — `engine/mood.py`: a real 0-10 energy, and how dark,
+  aggressive, hypnotic, vocal or melodic a track is. As a suggestion
+  criterion, mood stands in for folders (top 10: 29.4 → 32.4 % without them).
+- **Which part of a track a DJ used** — `engine/sets/align.py` finds it by
+  comparing the recording of a set with the track.
 - **DJ set collector** — `engine/sets/` gathers tracklists from MixesDB (with
   the site's agreement), MusicBrainz and YouTube descriptions, slowly and
   resumably, into `data/sets.db`.
 - **Fewer pages** — recording moved into Live, analysis into Library. The
   unused FMA import is gone.
-- **Choose what suggestions rely on** — history, tempo, key, folder.
+- **Choose what suggestions rely on** — history, tempo, key, folder, mood.
 - **Track identity** — `engine/identity.py` recognises one recording under
   many spellings and keeps remixes, live and karaoke versions apart; 99.7 %
   of identical recordings matched between Deezer and Spotify (347 pairs).

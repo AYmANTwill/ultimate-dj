@@ -91,12 +91,6 @@ def detect_bpm(y: np.ndarray, sr: int) -> float:
     return float(round(bpm)) if abs(bpm - round(bpm)) <= 0.05 else round(bpm, 2)
 
 
-def detect_energy(y: np.ndarray) -> float:
-    """Compute RMS energy as a 0-10 scale."""
-    rms = float(np.sqrt(np.mean(y ** 2)))
-    return round(min(rms * 50, 10.0), 1)
-
-
 def get_duration(path: str) -> float:
     """Get track duration in seconds. Uses mutagen.File auto-detect so
     WAV/FLAC/M4A/OGG don't all return 0.0 like they did when this was
@@ -217,10 +211,9 @@ def analyze_track(path: str) -> dict:
                                duration=_BODY_SECONDS, res_type="polyphase")
     bpm = detect_bpm(body, sr)
     key, key_confidence = detect_key(body, sr)
-    energy = detect_energy(y)
     camelot = CAMELOT_MAP.get(key, "?")
 
-    from app.engine import rekordbox_bridge
+    from app.engine import mood, rekordbox_bridge
     from app.engine.segmentation import detect_structure
     grid = rekordbox_bridge.beat_grid(path)
     try:
@@ -228,6 +221,7 @@ def analyze_track(path: str) -> dict:
     except Exception as e:
         log_warning(f"structure failed for {Path(path).name}: {e}")
         struct = {"grid": grid}
+    sound = struct.get("sound") or mood.measure(y, sr, [])
 
     # Extract title from filename
     title = Path(path).stem
@@ -241,7 +235,7 @@ def analyze_track(path: str) -> dict:
         "bpm": bpm,
         "key": key,
         "camelot": camelot,
-        "energy": energy,
+        "energy": mood.energy(sound, bpm),
         "duration": duration,
         "key_confidence": key_confidence,
         "bitrate": get_bitrate(path),

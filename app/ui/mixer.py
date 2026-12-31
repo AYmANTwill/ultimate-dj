@@ -21,7 +21,7 @@ import threading
 import customtkinter as ctk
 
 from app.config import COLORS, load_config, save_config
-from app.engine import player
+from app.engine import mood, player
 from app.engine.library import (
     get_connection, all_tracks, find_transitions, set_cue_points,
     transition_score_breakdown,
@@ -40,7 +40,16 @@ _CRITERIA_LABELS = {
     "key": ("Clé", "Une clé compatible sur la roue Camelot"),
     "folder": ("Dossier", "Le même dossier. Désactive-le pour sortir de ton "
                           "style habituel"),
+    "mood": ("Ambiance", "Un son proche du morceau en cours et du set. Utile "
+                         "surtout quand Dossier est désactivé"),
 }
+
+
+def _feel(track: dict) -> str:
+    """'Énergie 8,2 · sombre, hypnotique'"""
+    text = f"Énergie {track.get('energy') or 0:.1f}".replace(".", ",")
+    described = mood.words(track, 2)
+    return f"{text} · {described}" if described else text
 
 
 class MixerPage(ctk.CTkFrame):
@@ -299,9 +308,13 @@ class MixerPage(ctk.CTkFrame):
     def _build_decks(self):
         if self._decks_built:
             return
-        deck_a_col = ctk.CTkFrame(self.decks_row, fg_color="transparent")
-        deck_a_col.pack(side="left", fill="both", expand=True,
-                         padx=(8, 4), pady=8)
+        # Two equal halves, whatever the titles say.
+        halves = ctk.CTkFrame(self.decks_row, fg_color="transparent")
+        halves.pack(fill="both", expand=True)
+        halves.grid_columnconfigure((0, 1), weight=1, uniform="deck")
+        halves.grid_rowconfigure(0, weight=1)
+        deck_a_col = ctk.CTkFrame(halves, fg_color="transparent")
+        deck_a_col.grid(row=0, column=0, sticky="nsew", padx=(8, 4), pady=8)
         ctk.CTkLabel(deck_a_col, text="Deck A · current",
                      font=font(11, "bold"),
                      text_color=COLORS["accent"]
@@ -311,16 +324,15 @@ class MixerPage(ctk.CTkFrame):
             on_cues_changed=lambda cues: self._save_cues(self._selected, cues))
         self.deck_a.pack(fill="x", padx=2, pady=(2, 0))
 
-        deck_b_col = ctk.CTkFrame(self.decks_row, fg_color="transparent")
-        deck_b_col.pack(side="right", fill="both", expand=True,
-                         padx=(4, 8), pady=8)
+        deck_b_col = ctk.CTkFrame(halves, fg_color="transparent")
+        deck_b_col.grid(row=0, column=1, sticky="nsew", padx=(4, 8), pady=8)
         # Header row: "Deck B · next" label + Sync to A button + status
         b_head = ctk.CTkFrame(deck_b_col, fg_color="transparent")
         b_head.pack(fill="x", padx=4)
-        ctk.CTkLabel(b_head, text="Deck B · next",
-                     font=font(11, "bold"),
-                     text_color=COLORS["accent2"]
-                     ).pack(side="left")
+        self.b_title = ctk.CTkLabel(b_head, text="Deck B · next",
+                                    font=font(11, "bold"),
+                                    text_color=COLORS["accent2"])
+        self.b_title.pack(side="left")
         self.sync_btn = ctk.CTkButton(
             b_head,
             text="SYNC",
@@ -355,7 +367,7 @@ class MixerPage(ctk.CTkFrame):
         # Crossfader
         xfade_row = ctk.CTkFrame(self.decks_row, fg_color="transparent")
         xfade_row.pack(side="bottom", fill="x", padx=12, pady=(0, 8),
-                       before=deck_a_col)
+                       before=halves)
         ctk.CTkLabel(xfade_row, text="A", font=font(12, "bold"),
                      text_color=COLORS["accent"]
                      ).pack(side="left", padx=(0, 6))
@@ -437,9 +449,10 @@ class MixerPage(ctk.CTkFrame):
         """Switches for what the suggestions are based on."""
         row = ctk.CTkFrame(parent, fg_color="transparent")
         row.pack(fill="x", padx=12, pady=(0, 6))
-        ctk.CTkLabel(row, text="Basé sur", font=font(11),
-                     text_color=COLORS["text_dim"]).pack(side="left",
-                                                         padx=(0, 6))
+        self._criteria_label = ctk.CTkLabel(
+            row, text="Basé sur", font=font(11),
+            text_color=COLORS["text_dim"])
+        self._criteria_label.pack(side="left", padx=(0, 6))
         self._criteria = set(load_config()["suggestion_criteria"])
         self._criteria_btns = {}
         for key, (name, hint) in _CRITERIA_LABELS.items():
@@ -469,6 +482,9 @@ class MixerPage(ctk.CTkFrame):
         self._paint_criteria()
         save_config({**load_config(), "suggestion_criteria": sorted(chosen)})
         if self._selected:
+            # A new combination is learned once, which takes a few seconds.
+            self._criteria_label.configure(text="Calcul…",
+                                           text_color=COLORS["accent"])
             self._suggest_from(self._selected)
 
     def _promote_b(self):
@@ -482,6 +498,7 @@ class MixerPage(ctk.CTkFrame):
         volume = float(self.deck_b.vol_var.get())
         player.hand_over("B", "A")
         self.deck_b.clear()
+        self.b_title.configure(text="Deck B · next")
         self._b_track = None
         self.deck_a.take_over(track, volume)
         # The track changed side: mirror the crossfader to stay as loud.
@@ -499,7 +516,8 @@ class MixerPage(ctk.CTkFrame):
                  if self._played else "")
         self.selected_label.configure(
             text=f"{match['title']}  —  {(match['bpm'] or 0):.0f} BPM  |  "
-                 f"{match['key']}  ({match['camelot']}){chain}",
+                 f"{match['key']}  ({match['camelot']})  |  "
+                 f"{_feel(match)}{chain}",
             text_color=COLORS["text"])
         # Compute transitions off the UI thread — O(N) over the library
         threading.Thread(
@@ -684,6 +702,7 @@ class MixerPage(ctk.CTkFrame):
             self._build_decks()
         self.deck_b.load_track(match)
         self._b_track = match
+        self.b_title.configure(text=f"Deck B · {_feel(match)}")
         for button in (self.sync_btn, self.promote_btn):
             button.configure(state="normal")
         self._refresh_feedback_state()
@@ -849,6 +868,8 @@ class MixerPage(ctk.CTkFrame):
     def _render_transitions(self, transitions: list[tuple[dict, float]],
                             verdicts: dict | None = None):
         # Cache for _load_b so we don't have to re-query the DB
+        self._criteria_label.configure(text="Basé sur",
+                                       text_color=COLORS["text_dim"])
         self._transitions = list(transitions)
         self._tx_verdicts = dict(verdicts or {})
         rows = []
