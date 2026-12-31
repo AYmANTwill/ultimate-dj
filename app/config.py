@@ -32,6 +32,8 @@ DEFAULTS = {
     # could override (or seed) their analysis with our values. The DJ
     # opts in via Settings if they specifically want this.
     "write_tags_to_files": False,
+    # What the Mixer bases its suggestions on (recommender.CRITERIA)
+    "suggestion_criteria": ["history", "tempo", "key", "folder"],
 }
 
 

@@ -1,15 +1,16 @@
-# Fonctionnalités : ce qui reste, ce qui part
+# Fonctionnalités : la liste de référence
 
 Liste de référence, à jour au 31/12/2026. Elle sert de cahier des charges à la
 nouvelle interface : une fonction marquée « garder » doit s'y retrouver.
-Rien n'est supprimé tant que la colonne « Décision » n'est pas validée.
+Décision du 31/12/2026 : **aucune fonction n'est retirée**. Celles qui n'apportaient
+rien sont à refaire avec une meilleure méthode ([ARCHITECTURE_AGENT.md](ARCHITECTURE_AGENT.md)).
 
 ## 1. Fonctions IA
 
 Mesure utilisée : sur 561 enchaînements réels que le modèle n'avait pas vus,
 le vrai morceau suivant est-il dans les 10 premiers proposés ?
 
-| Fonction | Marche ? | Mesure | Décision proposée |
+| Fonction | Marche ? | Mesure | Décision |
 |---|---|---|---|
 | Suggestions apprises des sets Rekordbox | Oui | 48,5 % | **Garder**, moteur unique |
 | Live : que jouer ensuite | Oui, 20/20 morceaux reconnus | même moteur | **Garder** |
@@ -22,26 +23,23 @@ le vrai morceau suivant est-il dans les 10 premiers proposés ?
 | Votes 👍 / 👎 | Oui | 2 votes manuels à ce jour | **Garder**, un seul usage : corriger les suggestions |
 | Tonalité (hors Rekordbox) | Moyen | juste environ une fois sur deux | **Garder**, Rekordbox prioritaire |
 | Énergie | **Non** | 87 % des morceaux à 10 / 10 | **Refaire** à partir des niveaux par mesure |
-| L1 Empreintes audio | Faussé : du calcul de secours étiqueté CLAP | 13,0 % sans, 12,7 % avec ; vrai CLAP : aucun gain | **Retirer** |
-| L2 Co-occurrence 1001tracklists | À l'arrêt | 12,7 % avec et sans ; 62 morceaux de la bibliothèque concernés | **Retirer** |
-| L4 Modèle siamois | Oui | 0,7 % seul ; 13,0 % sans, 12,7 % avec | **Retirer** |
-| Ancien score de transition | Oui | 12,7 % contre 46,7 % pour le nouveau moteur privé de l'historique | **Retirer** |
-| Scraping 1001tracklists (page Discover, connexion) | **Non** : le site exige une vérification humaine | 0 set récupéré | **Retirer** |
-| Pipeline d'entraînement, enrichissement auto | **Non**, dépend de 1001tracklists | | **Retirer** |
-| FMA Small | Jamais utilisé | 0 morceau | **Retirer** |
-| setlist.fm | Oui | 4 sets, ne servait que L2 | **Retirer** |
+| L1 Empreintes audio | Faussé : du calcul de secours étiqueté CLAP | 13,0 % sans, 12,7 % avec ; vrai CLAP : aucun gain | **Refaire** : vrais vecteurs, jugés sur l'ambiance |
+| L2 Co-occurrence 1001tracklists | À l'arrêt | 12,7 % avec et sans ; 62 morceaux de la bibliothèque concernés | **Refaire** avec des milliers de sets bien identifiés |
+| L4 Modèle siamois | Oui | 0,7 % seul ; 13,0 % sans, 12,7 % avec | **Refaire** : lire tout le set, pas deux morceaux |
+| Ancien score de transition | Oui | 12,7 % contre 46,7 % pour le nouveau moteur privé de l'historique | **Garder** en secours sans historique |
+| Scraping 1001tracklists (page Discover, connexion) | **Non** : le site exige une vérification humaine | 0 set récupéré | **Remplacer** la source : MusicBrainz, YouTube, MixesDB |
+| Pipeline d'entraînement, enrichissement auto | **Non**, dépend de 1001tracklists | | **Garder**, à brancher sur les nouvelles sources |
+| FMA Small | Jamais utilisé | 0 morceau | À décider : 8 000 extraits tous genres, sans aucun set |
+| setlist.fm | Oui | 4 sets, ne servait que L2 | **Garder** en complément |
 
 Le 46,7 % utilise des poids appris sur les sets d'un seul DJ, qui range ses
 morceaux par style : un autre utilisateur aura sans doute moins. Sans la notion
 de dossier, le même moteur fait 15,7 %, encore devant l'ancien score.
 
-**Effet des retraits** : environ 5 000 lignes de code sur 23 300, environ 1,4 Go de
-bibliothèques (PyTorch, transformers, Playwright, Chromium), 604 fiches
-d'entraînement cachées, et 6 sections de Paramètres ramenées à une.
-
 ## 2. Fonctions validées à retrouver dans la nouvelle interface
 
-**Mixer** : bibliothèque filtrable · suggestions avec leur raison · deux decks ·
+**Mixer** : bibliothèque filtrable · suggestions avec leur raison, basées au choix sur l'historique, le tempo, la clé ou
+le dossier · deux decks ·
 ruban de structure et forme d'onde colorée · Play / Pause immédiat · cues
 enregistrées, numérotées, touches 1 à 8 · Sync tempo + temps · volume par deck et
 crossfader · bouton « Passer sur A » pour enchaîner sans couper le son · votes F / D / X · espace et Début.
@@ -74,17 +72,16 @@ Download, écoute d'un extrait.
 **Transversal** : tâches de fond visibles · raccourcis clavier · édition Lite et
 mises à jour · aucune écriture dans les fichiers audio lors d'un scan.
 
-## 3. Regroupements proposés
+## 3. Regroupements proposés (à valider)
 
 - **Live + Record** : une seule page. Les deux suivent le même set Rekordbox ;
   un bouton « Enregistrer » dans Live suffit.
 - **Analyze dans Library** : Sync analyse déjà les nouveaux morceaux ; il reste
   un bouton « Analyser un dossier ».
-- **Nouveau** : une liste « Sortir du dossier » à côté des suggestions
-  (19 % contre 12,5 % quand le DJ change de dossier, sur 120 cas).
 
 ## 4. Prévu ensuite
 
 - Mixer en React dans pywebview, puis les autres pages.
+- Identité des morceaux branchée partout (doublons, Discovery, sets).
 - Énergie refaite, enregistrements de set compressés.
 - Agent DJ : s'appuie sur l'enregistreur, la structure et les grilles de temps.

@@ -20,7 +20,7 @@ import threading
 
 import customtkinter as ctk
 
-from app.config import COLORS
+from app.config import COLORS, load_config, save_config
 from app.engine import player
 from app.engine.library import (
     get_connection, all_tracks, find_transitions, set_cue_points,
@@ -30,6 +30,17 @@ from app.logger import log_error
 from app.ui.deck import DeckWidget
 from app.ui.fastlist import FastList
 from app.ui.helpers import attach_tooltip, font
+
+
+# criterion -> (button, explanation)
+_CRITERIA_LABELS = {
+    "history": ("Historique", "Ce que tu as déjà joué ensemble, souvent ou "
+                              "récemment dans Rekordbox"),
+    "tempo": ("Tempo", "Un BPM proche du morceau en cours et du set"),
+    "key": ("Clé", "Une clé compatible sur la roue Camelot"),
+    "folder": ("Dossier", "Le même dossier. Désactive-le pour sortir de ton "
+                          "style habituel"),
+}
 
 
 class MixerPage(ctk.CTkFrame):
@@ -118,7 +129,8 @@ class MixerPage(ctk.CTkFrame):
         self.selected_label = ctk.CTkLabel(
             right, text="Select a track from the left",
             text_color=COLORS["text_dim"], font=font(12))
-        self.selected_label.pack(anchor="w", padx=12, pady=(0, 6))
+        self.selected_label.pack(anchor="w", padx=12, pady=(0, 4))
+        self._build_criteria(right)
 
         # Create the transitions table — but DON'T pack it yet. The
         # bottom-anchored widgets (feedback row + hint) need to claim
@@ -421,6 +433,44 @@ class MixerPage(ctk.CTkFrame):
         self.deck_a.load_track(match)
         self._suggest_from(match)
 
+    def _build_criteria(self, parent):
+        """Switches for what the suggestions are based on."""
+        row = ctk.CTkFrame(parent, fg_color="transparent")
+        row.pack(fill="x", padx=12, pady=(0, 6))
+        ctk.CTkLabel(row, text="Basé sur", font=font(11),
+                     text_color=COLORS["text_dim"]).pack(side="left",
+                                                         padx=(0, 6))
+        self._criteria = set(load_config()["suggestion_criteria"])
+        self._criteria_btns = {}
+        for key, (name, hint) in _CRITERIA_LABELS.items():
+            button = ctk.CTkButton(
+                row, text=name, height=24, width=70, corner_radius=12,
+                font=font(11, "bold"),
+                command=lambda k=key: self._toggle_criterion(k))
+            button.pack(side="left", padx=2)
+            attach_tooltip(button, hint)
+            self._criteria_btns[key] = button
+        self._paint_criteria()
+
+    def _paint_criteria(self):
+        for key, button in self._criteria_btns.items():
+            on = key in self._criteria
+            button.configure(
+                fg_color=COLORS["accent"] if on else COLORS["bg_input"],
+                text_color=COLORS["bg_dark"] if on else COLORS["text_dim"])
+
+    def _toggle_criterion(self, key: str):
+        """At least one stays on: nothing selected would mean nothing to
+        rank by."""
+        chosen = self._criteria ^ {key}
+        if not chosen:
+            return
+        self._criteria = chosen
+        self._paint_criteria()
+        save_config({**load_config(), "suggestion_criteria": sorted(chosen)})
+        if self._selected:
+            self._suggest_from(self._selected)
+
     def _promote_b(self):
         """Deck B's track becomes the current one and the search goes on
         from it. The sound never stops."""
@@ -456,9 +506,11 @@ class MixerPage(ctk.CTkFrame):
             target=self._tx_thread, args=(match,), daemon=True).start()
 
     def _tx_thread(self, track: dict):
+        criteria = frozenset(self._criteria)
         try:
             transitions = find_transitions(get_connection(), track, limit=20,
-                                           played=self._played)
+                                           played=self._played,
+                                           criteria=criteria)
         except Exception as e:
             log_error("find_transitions failed", e)
             transitions = []
@@ -471,7 +523,9 @@ class MixerPage(ctk.CTkFrame):
                 verdicts[t["path"]] = (bd["l4_verdict"], bd["l4_delta"])
             except Exception:
                 verdicts[t["path"]] = ("absent", None)
+        # A newer choice of track or criteria makes this answer obsolete.
         self.after(0, lambda: self._selected is track
+                   and criteria == self._criteria
                    and self._render_transitions(transitions, verdicts))
 
     def _show_reasons(self, match: dict, score: float):

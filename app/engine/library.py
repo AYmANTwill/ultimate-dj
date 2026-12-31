@@ -181,9 +181,9 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             # JSON [{start, end, label, bars, energy}] - the whole track
             # described bar by bar (engine.segmentation).
             ("sections",       "TEXT"),
-            # int8 (bars x 4 bands), half dB below the track's loud bars:
+            # int8 (beats x 4 bands), half dB below the track's loud beats:
             # sections can be recomputed from it without the audio.
-            ("bar_levels",     "BLOB"),
+            ("beat_levels",    "BLOB"),
         ]:
             if col not in existing_cols:
                 try:
@@ -326,7 +326,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
         ("est_kbps",       "INTEGER"),
         ("analysis_source", "TEXT"),
         ("sections",       "TEXT"),
-        ("bar_levels",     "BLOB"),
+        ("beat_levels",    "BLOB"),
     ]:
         if col not in existing_cols:
             try:
@@ -352,7 +352,7 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
     for field in ("drops", "sections"):
         value = payload.get(field)
         payload[field] = None if value is None else json.dumps(value)
-    payload["bar_levels"] = _levels_blob(payload.get("levels"))
+    payload["beat_levels"] = _levels_blob(payload.get("levels"))
     payload.setdefault("intro_end", None)
     payload.setdefault("outro_start", None)
     # Don't blast user-set fields — leave them NULL on insert, let the
@@ -366,12 +366,12 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
         INSERT INTO tracks
             (path, title, bpm, key, camelot, energy, duration,
              key_confidence, added_at, beat_grid,
-             intro_end, outro_start, drops, sections, bar_levels,
+             intro_end, outro_start, drops, sections, beat_levels,
              source, bitrate)
         VALUES
             (:path, :title, :bpm, :key, :camelot, :energy, :duration,
              :key_confidence, :added_at, :beat_grid,
-             :intro_end, :outro_start, :drops, :sections, :bar_levels,
+             :intro_end, :outro_start, :drops, :sections, :beat_levels,
              :source, :bitrate)
         ON CONFLICT(path) DO UPDATE SET
             title          = :title,
@@ -390,7 +390,7 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
             outro_start    = COALESCE(:outro_start, tracks.outro_start),
             drops          = COALESCE(:drops, tracks.drops),
             sections       = COALESCE(:sections, tracks.sections),
-            bar_levels     = COALESCE(:bar_levels, tracks.bar_levels),
+            beat_levels    = COALESCE(:beat_levels, tracks.beat_levels),
             source         = COALESCE(:source, tracks.source),
             bitrate        = COALESCE(:bitrate, tracks.bitrate)
     """, payload)
@@ -404,7 +404,7 @@ def set_structure(conn: sqlite3.Connection, path: str,
     conn.execute(
         "UPDATE tracks SET intro_end = ?, outro_start = ?, drops = ?, "
         "sections = ?, beat_grid = COALESCE(?, beat_grid), "
-        "bar_levels = COALESCE(?, bar_levels) WHERE path = ?",
+        "beat_levels = COALESCE(?, beat_levels) WHERE path = ?",
         (structure["intro_end"], structure["outro_start"],
          json.dumps(structure["drops"]), json.dumps(structure["sections"]),
          json.dumps(structure["grid"]) if structure["grid"] else None,
@@ -416,11 +416,11 @@ def _levels_blob(levels) -> bytes | None:
     return None if levels is None else levels.tobytes()
 
 
-def get_bar_levels(track: dict):
-    """(bars, 4) levels in dB from the bar_levels column, None if unknown."""
+def get_beat_levels(track: dict):
+    """(beats, 4) levels in dB from beat_levels, None if unknown."""
     import numpy as np
     from app.engine.segmentation import unpack_levels
-    blob = track.get("bar_levels")
+    blob = track.get("beat_levels")
     return (unpack_levels(np.frombuffer(blob, dtype=np.int8).reshape(-1, 4))
             if blob else None)
 
@@ -1449,14 +1449,16 @@ def find_transitions(
     track: dict,
     limit: int = 10,
     played: list[dict] = (),
+    criteria: frozenset[str] | None = None,
 ) -> list[tuple[dict, float]]:
     """Best tracks to play after `track`, `played` being the set so far.
+    `criteria` limits what counts (recommender.CRITERIA), None = everything.
 
     Learned from the DJ's Rekordbox sets when there are enough of them; each
     track then carries a "why" text. Otherwise ranked by transition_score.
     """
     from app.engine import recommender
-    learned = recommender.suggest(conn, track, played, limit)
+    learned = recommender.suggest(conn, track, played, limit, criteria)
     if learned is not None:
         return [({**s.track, "why": s.reason}, s.score) for s in learned]
     skip = {track["path"], *(t["path"] for t in played)}

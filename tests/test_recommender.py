@@ -90,6 +90,40 @@ def test_saved_model_is_reused_until_history_grows(model):
     assert more.trained_on > model.trained_on
 
 
+def _gap(a, b):
+    return abs(int(a["camelot"][:-1]) - int(b["camelot"][:-1])) % 12
+
+
+def test_only_the_chosen_criteria_count(model):
+    house, techno = model.lib.tracks[:30], model.lib.tracks[30:]
+    by_key = model.suggest(house[5], limit=4, criteria=frozenset({"key"}))
+    assert all(_gap(house[5], s.track) == 0 for s in by_key)
+    by_tempo = model.suggest(house[5], limit=9, criteria=frozenset({"tempo"}))
+    assert all("/house/" in s.track["path"] for s in by_tempo)
+    by_history = model.suggest(techno[0], limit=1,
+                               criteria=frozenset({"history"}))
+    assert by_history[0].track["path"] == techno[1]["path"]
+
+
+def test_leaving_the_folder_out_opens_other_crates():
+    tracks = _tracks()
+    for t in tracks[30:]:                      # same tempo everywhere
+        t["bpm"] -= 21
+    m = recommender.Recommender(tracks, _history(tracks))
+    crates = {s.track["path"].split("/")[2] for s in m.suggest(
+        tracks[5], limit=10, criteria=frozenset({"tempo", "key"}))}
+    assert crates == {"house", "techno"}
+
+
+def test_all_criteria_is_the_same_as_none_given(model):
+    track = model.lib.tracks[3]
+    everything = frozenset(recommender.CRITERIA)
+    assert [s.track["path"] for s in model.suggest(track)] == [
+        s.track["path"] for s in model.suggest(track, criteria=everything)]
+    named = {f for group in recommender.CRITERIA.values() for f in group}
+    assert named == set(recommender.FEATURES)
+
+
 def test_too_little_history_is_refused():
     tracks = _tracks()
     with pytest.raises(ValueError):

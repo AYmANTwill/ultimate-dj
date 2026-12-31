@@ -9,7 +9,7 @@ Measured on later sets it had never seen, the track really played next is in
 its top 10 about half of the time, against 18 % for the former hand-written
 score (docs/PROJECT_MAP.md, 2026-12-31).
 
-    suggest(conn, track, played, limit) -> [Suggestion] or None
+    suggest(conn, track, played, limit, criteria) -> [Suggestion] or None
     score(conn, a, b)                   -> 0-100 or None
 
 None means "not enough history": callers fall back to transition_score().
@@ -31,11 +31,21 @@ from app.config import DATA_DIR, to_camelot
 from app.logger import log_info, log_warning
 
 _MODEL_FILE = DATA_DIR / "models" / "next_track.json"
-_VERSION = 1
+_VERSION = 2
 
 FEATURES = ("bpm_gap", "bpm_gap_small", "bpm_up", "key_gap", "same_folder",
             "played_together", "times_played", "played_recently",
             "set_folder", "set_bpm_gap")
+
+# What the DJ can switch on and off, and the signals behind each.
+CRITERIA = {
+    "history": ("played_together", "times_played", "played_recently"),
+    "tempo": ("bpm_gap", "bpm_gap_small", "bpm_up", "set_bpm_gap"),
+    "key": ("key_gap",),
+    "folder": ("same_folder", "set_folder"),
+}
+_TIE_BREAK = 1e-3            # ignored signals only order perfect ties
+_SAMPLE = 400                # real transitions kept to grade any criteria
 
 _MIN_SET = 4                 # shorter sessions are tests, not sets
 _MIN_MOVES = 150             # below that, habits are not measurable
@@ -197,13 +207,14 @@ class Recommender:
                 and self.moves <= saved["moves"] * _RETRAIN_GROWTH):
             self.trained_on = saved["moves"]
             self.weights = np.array(saved["weights"])
-            self.scale = np.array(saved["scale"])
+            self.sample = np.array(saved["sample"])
         else:
             examples = _examples(self.lib, sets)
             self.trained_on = self.moves
             self.weights = _fit(examples)
-            self.scale = np.percentile(examples[:, 0] @ self.weights,
-                                       np.arange(101))
+            real = examples[:, 0]
+            step = max(1, len(real) // _SAMPLE)
+            self.sample = np.round(real[::step], 3)
         self.habits = _Habits(len(tracks))
         for played in sets:
             self.habits.add(played)
@@ -211,36 +222,44 @@ class Recommender:
     def saved(self) -> dict:
         return {"version": _VERSION, "moves": self.trained_on,
                 "weights": self.weights.tolist(),
-                "scale": self.scale.tolist()}
+                "sample": self.sample.tolist()}
+
+    def _weights_for(self, criteria: frozenset[str] | None) -> np.ndarray:
+        if not criteria or criteria >= CRITERIA.keys():
+            return self.weights
+        kept = {f for name in criteria for f in CRITERIA[name]}
+        return self.weights * np.array(
+            [1.0 if f in kept else _TIE_BREAK for f in FEATURES])
 
     def _indexes(self, tracks: list[dict]) -> list[int]:
         found = (self.lib.index.get(_norm(t["path"])) for t in tracks)
         return [i for i in found if i is not None]
 
-    def utility(self, played: list[int]) -> np.ndarray:
-        """How well each track follows played[-1], 👍 / 👎 included. Unlike
-        scores, which stop at 100, it never ties."""
-        out = _features(self.lib, self.habits, played) @ self.weights
-        point = (self.scale[90] - self.scale[10]) / 100
+    def rate(self, played: list[int],
+             criteria: frozenset[str] | None = None
+             ) -> tuple[np.ndarray, np.ndarray]:
+        """(utility, score) of every track after played[-1], 👍 / 👎
+        included. Scores stop at 100; utility ranks without ties."""
+        weights = self._weights_for(criteria)
+        out = _features(self.lib, self.habits, played) @ weights
+        scale = np.percentile(self.sample @ weights, np.arange(101))
+        point = (scale[90] - scale[10]) / 100
         for path, points in _votes(
                 self.lib.tracks[played[-1]]["path"]).items():
             i = self.lib.index.get(_norm(path))
             if i is not None:
                 out[i] += points * point
-        return out
-
-    def to_score(self, utility: np.ndarray) -> np.ndarray:
-        return np.interp(utility, self.scale, np.arange(101))
+        return out, np.interp(out, scale, np.arange(101))
 
     def suggest(self, track: dict, played: list[dict] = (),
-                limit: int = 10) -> list[Suggestion] | None:
+                limit: int = 10, criteria: frozenset[str] | None = None
+                ) -> list[Suggestion] | None:
         current = self._indexes([track])
         if not current:
             return None
         before = [i for i in self._indexes(played) if i != current[0]]
         order = [*before, current[0]]
-        utility = self.utility(order)
-        scores = self.to_score(utility)
+        utility, scores = self.rate(order, criteria)
         utility[~_playable(self.lib, order)] = -np.inf
         out, names = [], set()
         for i in np.argsort(-utility):
@@ -258,7 +277,7 @@ class Recommender:
         if len(pair) < 2:
             return None
         return round(float(
-            self.to_score(self.utility(pair[:1]))[pair[1]]), 1)
+            self.rate(pair[:1])[1][pair[1]]), 1)
 
     def reason(self, a: int, b: int) -> str:
         """Why b after a, strongest fact first."""
@@ -347,9 +366,10 @@ def _build(conn: sqlite3.Connection, state: tuple) -> None:
 
 
 def suggest(conn: sqlite3.Connection, track: dict, played: list[dict] = (),
-            limit: int = 10) -> list[Suggestion] | None:
+            limit: int = 10, criteria: frozenset[str] | None = None
+            ) -> list[Suggestion] | None:
     model = get(conn)
-    return model.suggest(track, played, limit) if model else None
+    return model.suggest(track, played, limit, criteria) if model else None
 
 
 def score(conn: sqlite3.Connection, a: dict, b: dict) -> float | None:

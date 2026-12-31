@@ -408,7 +408,12 @@ where the L1 and L4 signals brought no measurable gain on real sets.
 - **Suggestions learned from the DJ's own sets** — Mixer, Live and Setlist,
   each with its reason.
 - **Structure v4** — 0 to N drops per track, including a drop that follows a
-  thinner groove rather than a full break.
+  thinner groove rather than a full break. Tracks that never empty out are
+  split at their one-beat stops.
+- **Choose what suggestions rely on** — history, tempo, key, folder.
+- **Track identity** — `engine/identity.py` recognises one recording under
+  many spellings and keeps remixes, live and karaoke versions apart; 99.7 %
+  of identical recordings matched between Deezer and Spotify (347 pairs).
 - **Beat sync rebuilt** — 0 to 3 ms added error on real tracks.
 - **Instant decks** — Play and Pause answer at once, waveforms are prepared
   during analysis, one decode per track, low-latency WASAPI output.

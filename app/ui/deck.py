@@ -31,6 +31,7 @@ _WAVE_HEIGHT = 84
 _WF_HEIGHT = _RIBBON_HEIGHT + _WAVE_HEIGHT
 
 _CUES_PER_ROW = 4
+_ARROWS = {"up": " ↑", "down": " ↓", "same": ""}
 
 # label -> (name shown, colour)
 _SECTION_STYLE = {
@@ -41,6 +42,36 @@ _SECTION_STYLE = {
     "drop":   ("DROP", "#ff4d7d"),
     "outro":  ("OUTRO", "#9b6bff"),
 }
+
+
+def section_names(sections: list[dict]) -> list[tuple[str, str]]:
+    """(name, short name) of each section. Parts of a drop are DROP 1,
+    DROP 1.2, DROP 1.3; grooves are numbered through the track. An arrow says
+    whether a part is stronger or weaker than the one before."""
+    drops = sum(s["label"] == "drop" and s["part"] == 1 for s in sections)
+    grooves = sum(s["label"] == "groove" for s in sections)
+    out, drop, groove = [], 0, 0
+    for s in sections:
+        name = _SECTION_STYLE[s["label"]][0]
+        arrow = _ARROWS[s["trend"]] if s["part"] > 1 else ""
+        number = ""
+        if s["label"] == "drop":
+            drop += s["part"] == 1
+            number = str(drop) if drops > 1 or s["part"] > 1 else ""
+            if s["part"] > 1:
+                number += f".{s['part']}"
+        elif s["label"] == "groove" and grooves > 1:
+            groove += 1
+            number = str(groove)
+        out.append((f"{name} {number}{arrow}".strip(),
+                    f"{name[0]}{number}{arrow}"))
+    return out
+
+
+def _darker(colour: str) -> str:
+    """Neighbouring parts of one passage stay told apart."""
+    return "#" + "".join(f"{int(int(colour[i:i + 2], 16) * 0.72):02x}"
+                         for i in (1, 3, 5))
 
 
 class DeckWidget(ctk.CTkFrame):
@@ -165,7 +196,9 @@ class DeckWidget(ctk.CTkFrame):
     def _show(self, track: dict) -> None:
         self._track_path = track["path"]
         self._cues = list(get_cue_points(track))
-        self._sections = get_sections(track)
+        # Tracks described by an older version have no parts yet.
+        self._sections = [{"part": 1, "trend": "same", **s}
+                          for s in get_sections(track)]
         self._stored_duration = float(track.get("duration") or 0.0)
         self._loading = True
         known = waveform.cached(self._track_path)
@@ -302,22 +335,20 @@ class DeckWidget(ctk.CTkFrame):
                               text="structure pas encore analysée",
                               fill=COLORS["text_dim"], font=("Segoe UI", 8))
             return lambda columns: [COLORS["accent"]] * len(columns)
-        drops = sum(s["label"] == "drop" for s in self._sections)
-        seen, edges, palette = 0, [], []
-        for section in self._sections:
-            name, colour = _SECTION_STYLE[section["label"]]
-            if section["label"] == "drop":
-                seen += 1
-                name = f"{name} {seen}" if drops > 1 else name
+        edges, palette = [], []
+        for section, (name, short) in zip(self._sections,
+                                          section_names(self._sections)):
+            colour = _SECTION_STYLE[section["label"]][1]
+            if section["part"] % 2 == 0:
+                colour = _darker(colour)
             x0 = section["start"] / duration * w
             x1 = section["end"] / duration * w
             edges.append(x1)
             palette.append(colour)
             c.create_rectangle(x0 + 1, 1, x1 - 1, _RIBBON_HEIGHT - 3,
                                fill=colour, outline="")
-            # Full name if it fits, initial if not, nothing in slivers.
-            for text in (name, name[0] + name[-1] if seen and name[-1].isdigit()
-                         else name[0]):
+            # Full name if it fits, short one if not, nothing in slivers.
+            for text in (name, short):
                 if x1 - x0 > 7 * len(text) + 4:
                     c.create_text((x0 + x1) / 2, _RIBBON_HEIGHT / 2 - 1,
                                   text=text, fill="#10101c",
@@ -402,14 +433,10 @@ class DeckWidget(ctk.CTkFrame):
 
     def _section_name(self, seconds: float) -> str:
         """Name shown on the ribbon at this position, else CUE."""
-        drops = sum(s["label"] == "drop" for s in self._sections)
-        seen = 0
-        for section in self._sections:
-            is_drop = section["label"] == "drop"
-            seen += is_drop
+        for section, (name, _) in zip(self._sections,
+                                      section_names(self._sections)):
             if seconds < section["end"]:
-                name = _SECTION_STYLE[section["label"]][0]
-                return f"{name} {seen}" if is_drop and drops > 1 else name
+                return name
         return "CUE"
 
     def _render_cue_chips(self):

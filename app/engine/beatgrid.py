@@ -102,6 +102,15 @@ def bpm_at(grid: list, seconds: float) -> float:
     return float(bpm)
 
 
+def beat_times(grid: list, duration: float) -> np.ndarray:
+    """Every beat from the first downbeat to the end of the track."""
+    if not grid:
+        return np.zeros(0)
+    first = 4 * int(np.ceil(beat_at(grid, 0.0) / _BEATS_PER_BAR - 1e-6))
+    last = int(np.floor(beat_at(grid, duration)))
+    return np.array([time_of(grid, beat) for beat in range(first, last + 1)])
+
+
 def downbeats(grid: list, duration: float) -> np.ndarray:
     """Start time of every bar inside the track."""
     if not grid:

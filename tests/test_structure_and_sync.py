@@ -89,8 +89,60 @@ def test_neighbouring_sections_never_share_a_name(tmp_path):
     r = _describe(tmp_path, 126.0, [
         (16, INTRO), (16, FULL), (16, THIN), (16, FULL), (16, THIN),
         (16, KICK_ONLY | {"hats": True}), (16, KICK_ONLY)])
-    labels = [s["label"] for s in r["sections"]]
-    assert all(a != b for a, b in zip(labels, labels[1:])), labels
+    from app.ui.deck import section_names
+    names = [name for name, _ in section_names(r["sections"])]
+    assert len(set(names)) == len(names) or all(
+        a != b for a, b in zip(names, names[1:])), names
+
+
+def _with_stops(y, bpm, bars, beats, start=0.05):
+    """Silence the last `beats` before each of these bars."""
+    step = 60.0 / bpm
+    for bar in bars:
+        a = int((start + (bar * 4 - beats) * step - 0.01) * SR)
+        b = int((start + bar * 4 * step - 0.01) * SR)
+        y[a:b] = 0
+    return y
+
+
+def _describe_audio(tmp_path, y, bpm):
+    path = tmp_path / "s.wav"
+    sf.write(path, y, SR)
+    return segmentation.detect_structure(str(path), [[0.05, bpm, 1]])
+
+
+def test_short_stops_split_a_track_that_never_empties(tmp_path):
+    """Hard techno: no break at all, just a beat or two of silence."""
+    y = _with_stops(_track(150.0, [(96, FULL), (4, KICK_ONLY)]), 150.0,
+                    (24, 56), 3)
+    r = _describe_audio(tmp_path, y, 150.0)
+    starts = [round((s["start"] - 0.05) / 1.6) for s in r["sections"]]
+    assert 24 in starts and 56 in starts, r["sections"]
+    assert r["drops"] == []
+
+
+def test_a_part_says_whether_it_climbs():
+    beats = np.zeros((96 * 4, 4))
+    beats[:48 * 4, 1:] = -2.5              # first half a little thinner
+    beats[48 * 4 - 2:48 * 4] = -30.0       # two beats of silence, then up
+    r = segmentation.describe(beats, np.arange(len(beats)) * 0.4, 153.6)
+    assert [(s["label"], s["part"], s["trend"]) for s in r["sections"]] == [
+        ("groove", 1, "same"), ("groove", 2, "up")]
+
+
+def test_a_discreet_stop_still_splits_a_very_long_part():
+    beats = np.zeros((128 * 4, 4))
+    beats[64 * 4 - 1] = -30.0              # one single beat
+    r = segmentation.describe(beats, np.arange(len(beats)) * 0.4, 204.8)
+    assert [s["bars"] for s in r["sections"]] == [64, 64]
+
+
+def test_a_broken_beat_is_not_a_chain_of_stops():
+    pattern = np.tile([0.0, -20.0, 0.0, -20.0], 64)
+    assert segmentation._stops(pattern) == {}
+    pattern[126:128] = -30.0
+    assert segmentation._stops(pattern) == {32: 1} or 32 in \
+        segmentation._stops(pattern)
 
 
 def test_sections_can_be_recomputed_without_the_audio(tmp_path):
@@ -98,7 +150,7 @@ def test_sections_can_be_recomputed_without_the_audio(tmp_path):
         (16, INTRO), (24, FULL), (16, BREAK), (24, FULL), (16, KICK_ONLY)])
     again = segmentation.describe(
         segmentation.unpack_levels(r["levels"]),
-        beatgrid.downbeats(r["grid"], r["duration"]), r["duration"])
+        beatgrid.beat_times(r["grid"], r["duration"]), r["duration"])
     assert again["sections"] == r["sections"]
 
 
@@ -128,7 +180,7 @@ def test_structure_round_trips_through_the_library(tmp_path):
     assert library.get_grid(row) == [[0.05, 140.0, 1]]
     assert library.get_drops(row) == []          # the stale drop is gone
     assert library.structure_count(conn) == (1, 1)
-    assert np.array_equal(library.get_bar_levels(row),
+    assert np.array_equal(library.get_beat_levels(row),
                           segmentation.unpack_levels(found["levels"]))
     conn.close()
 
