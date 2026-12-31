@@ -221,8 +221,8 @@ tait. Une seule touche pour « pas ça ».
 
 ## 12. Étapes
 
-1. **Planificateur** : rapports de tempo, phrases, points d'entrée, fiches de
-   techniques, plans vérifiés. Utilisable tout de suite dans le Mixer.
+1. **Planificateur** : moteur fait (`app/engine/planner.py`), testé ; reste à
+   l'afficher dans le Mixer et à le faire juger à l'oreille par Twill.
 2. **Intentions** : les huit boutons, reliés à l'énergie et à l'ambiance.
 3. **Tes raisons** : analyser le set du 11/09 et préparer les 5 questions.
 4. **Goût général** : réentraîné chaque fois que la collecte grossit nettement.

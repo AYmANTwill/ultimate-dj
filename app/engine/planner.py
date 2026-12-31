@@ -1,0 +1,239 @@
+"""
+How to go from one track to the next: where to leave, where to enter, with
+which technique, and why. See docs/JARVIS_DJ.md.
+
+    plans(a, b, goal, now)   -> [Plan], best first
+    bridge(bpm_a, bpm_b)     -> how two tempos can meet, or None
+
+A plan is only offered when its conditions are measured on the beat grids:
+both sides on the first beat of a phrase, tempos that really line up, no two
+voices at once. Every plan says why; without a reason there is no plan.
+"""
+from __future__ import annotations
+
+from typing import NamedTuple
+
+from app.engine import beatgrid, mood
+from app.engine.library import get_grid, get_sections
+
+GOALS = ("lift", "hold", "rest", "tease", "shock", "style", "tempo", "end")
+
+_PITCH_RANGE = 0.08          # beyond, a stretched track sounds wrong
+_COMFORT = 0.03
+_PHRASE_BARS = 8
+_LEAD_BARS = 4               # time the DJ needs to get ready
+
+
+class Bridge(NamedTuple):
+    ratio: float             # tempo of B heard against A
+    loop_a: int              # beats looped on A, 0 = none needed
+    beats_b: int             # beats of B lasting exactly as long
+    stretch: float           # how much B is sped up, 0.02 = 2 %
+    name: str
+
+
+class Plan(NamedTuple):
+    technique: str
+    leave_at: float          # seconds in A, first beat of a phrase
+    enter_at: float          # seconds in B
+    bars: int                # length of the overlap, in bars of A
+    bridge: Bridge
+    enters_on: str           # section of B
+    score: float             # 0-100, how well it serves the goal
+    why: str
+    steps: tuple[str, ...]
+
+
+# (tempo of B / tempo of A, beats looped on A, beats of B, name)
+_BRIDGES = (
+    (1.0, 0, 4, "même tempo"),
+    (4 / 3, 3, 4, "boucle de 3 temps contre 4"),
+    (3 / 4, 4, 3, "boucle de 4 temps contre 3"),
+    (2.0, 0, 8, "double"),
+    (0.5, 0, 2, "moitié"),
+    (3 / 2, 2, 3, "boucle de 2 temps contre 3"),
+    (2 / 3, 3, 2, "boucle de 3 temps contre 2"),
+)
+
+
+def bridge(bpm_a: float, bpm_b: float) -> Bridge | None:
+    """The simplest way both tempos share their beats.
+
+    Three beats at 120 last as long as four at 160: looped, the first track
+    becomes one bar of the second.
+    """
+    if bpm_a <= 0 or bpm_b <= 0:
+        return None
+    for ratio, loop, beats, name in _BRIDGES:
+        stretch = bpm_a * ratio / bpm_b - 1
+        if abs(stretch) <= _PITCH_RANGE:
+            return Bridge(ratio, loop, beats, stretch, name)
+    return None
+
+
+class _Track:
+    """Phrases and sections of one library row."""
+
+    def __init__(self, row: dict) -> None:
+        self.row = row
+        self.bpm = float(row.get("bpm") or 0)
+        self.energy = float(row.get("energy") or 0)
+        self.vocal = mood.of(row).get("vocal", 0)
+        self.sections = get_sections(row)
+        self.grid = get_grid(row)
+        self.duration = float(row.get("duration") or 0)
+
+    def usable(self) -> bool:
+        return bool(self.sections and self.grid and self.bpm)
+
+    def on_beat(self, seconds: float) -> bool:
+        """Whether a moment is the first beat of a bar."""
+        beat = beatgrid.beat_at(self.grid, seconds)
+        return abs(beat - 4 * round(beat / 4)) < 0.1
+
+    def bar_length(self) -> float:
+        return 240.0 / self.bpm
+
+    def exits(self, after: float) -> list[tuple[float, dict]]:
+        """(moment, section that starts there) from `after` on."""
+        return [(s["start"], s) for s in self.sections
+                if s["start"] >= after and self.on_beat(s["start"])]
+
+    def section_at(self, seconds: float) -> dict | None:
+        return next((s for s in self.sections
+                     if s["start"] <= seconds < s["end"]), None)
+
+    def entries(self) -> list[dict]:
+        return [s for s in self.sections if self.on_beat(s["start"])
+                and s["label"] != "outro"]
+
+
+def _overlap(section_b: dict, left_a: float, bar: float) -> int:
+    """Bars both tracks can share, in whole phrases."""
+    room = min(section_b["bars"], int(left_a / bar))
+    return max(0, min(32, room // _PHRASE_BARS * _PHRASE_BARS))
+
+
+def _wanted_step(goal: str) -> float:
+    """Energy change each goal asks for."""
+    return {"lift": 1.5, "rest": -2.5, "shock": 1.0, "tease": -1.0,
+            "end": -1.5}.get(goal, 0.0)
+
+
+# goal -> sections of B that serve it, best first
+_ENTER_ON = {
+    "lift": ("drop", "build", "groove"),
+    "hold": ("intro", "groove", "drop"),
+    "rest": ("break", "intro", "groove"),
+    "tease": ("build", "break", "drop"),
+    "shock": ("drop", "groove", "break"),
+    "style": ("intro", "groove", "break"),
+    "tempo": ("groove", "intro", "drop"),
+    "end": ("break", "intro", "groove"),
+}
+
+
+def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
+               bars: int, keys_fit: bool) -> tuple[str, str]:
+    """(technique, reason)"""
+    if link.loop_a:
+        way = "accélérer" if link.ratio > 1 else "ralentir"
+        return (link.name, f"{way} sans casser la danse : "
+                f"{link.loop_a} temps de A durent {link.beats_b} temps de B")
+    if link.ratio != 1:
+        return link.name, "changer d'univers en gardant la pulsation"
+    if goal == "shock":
+        return "coupe franche", "surprendre sur le premier temps d'une phrase"
+    out = leaving["label"] if leaving else ""
+    if enter["label"] == "drop" and out == "drop":
+        return "drop sur drop", "deux moments forts qui tombent ensemble"
+    if out == "break" and enter["label"] in ("groove", "drop"):
+        return "sortie sur break", "le kick de B relance pendant que A se vide"
+    if bars >= 16 and keys_fit:
+        return "mélange long", "garder l'élan, les deux clés s'accordent"
+    if bars >= 8:
+        return ("échange de basses",
+                "un seul grave à la fois, le changement s'entend net")
+    return "écho puis coupe", "peu de place commune : cacher le changement"
+
+
+def _steps(technique: str, link: Bridge, bars: int,
+           stretch: float) -> tuple[str, ...]:
+    steps = []
+    if abs(stretch) >= 0.001:
+        steps.append(f"régler B à {100 * stretch:+.1f} % de tempo")
+    if link.loop_a:
+        steps += [f"boucle de {link.loop_a} temps sur A, au début de la "
+                  "phrase",
+                  "lancer B, son premier temps sur celui de la boucle",
+                  *(() if link.beats_b % 4 == 0 else
+                    (f"les premiers temps se retrouvent toutes les "
+                     f"{link.beats_b} mesures de B",)),
+                  "attendre 4 mesures de B, puis couper le grave de A",
+                  "sortir A : le nouveau tempo est installé"]
+    elif technique == "coupe franche":
+        steps.append("couper A et lancer B sur le premier temps")
+    elif technique == "écho puis coupe":
+        steps += ["écho sur A au dernier temps de la phrase",
+                  "couper A, lancer B sur le temps suivant"]
+    else:
+        steps += [f"lancer B, grave coupé, pour {bars} mesures",
+                  f"échanger les graves à la mesure {max(1, bars // 2)}",
+                  "sortir A à la fin de la phrase"]
+    return tuple(steps)
+
+
+def _keys_fit(a: dict, b: dict) -> bool:
+    from app.config import to_camelot
+    x, y = to_camelot(a.get("camelot") or ""), to_camelot(
+        b.get("camelot") or "")
+    if "?" in (x, y):
+        return False
+    gap = (int(x[:-1]) - int(y[:-1])) % 12
+    return min(gap, 12 - gap) + (x[-1] != y[-1]) <= 1
+
+
+def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
+          limit: int = 3) -> list[Plan]:
+    """Ways to bring B in while A plays at `now` seconds."""
+    if goal not in GOALS:
+        raise ValueError(f"unknown goal: {goal}")
+    left, right = _Track(a), _Track(b)
+    link = bridge(left.bpm, right.bpm)
+    if link is None or not left.usable() or not right.usable():
+        return []
+    bar = left.bar_length()
+    fit = _keys_fit(a, b)
+    step = right.energy - left.energy
+    mood_fit = max(0.0, 1 - abs(step - _wanted_step(goal)) / 4)
+    found: list[Plan] = []
+    for moment, starting in left.exits(now + _LEAD_BARS * bar):
+        for enter in right.entries():
+            bars = _overlap(enter, left.duration - moment, bar)
+            # The section of A heard during the overlap is the one starting.
+            technique, reason = _technique(goal, link, starting, enter, bars,
+                                           fit)
+            if technique in ("mélange long", "échange de basses") \
+                    and left.vocal >= 75 and right.vocal >= 75:
+                continue                         # two singers at once
+            wanted = _ENTER_ON[goal]
+            place = (1 - wanted.index(enter["label"]) / len(wanted)
+                     if enter["label"] in wanted else 0.0)
+            wait = (moment - now) / bar
+            soon = max(0.0, 1 - max(0.0, wait - 32) / 96)
+            comfort = 1 - max(0.0, abs(link.stretch) - _COMFORT) / 0.05
+            score = 100 * (0.35 * place + 0.25 * mood_fit + 0.15 * soon
+                           + 0.15 * max(0.0, comfort) + 0.10 * fit)
+            found.append(Plan(
+                technique, moment, enter["start"], bars, link,
+                enter["label"], round(score, 1), reason,
+                _steps(technique, link, bars, link.stretch)))
+    found.sort(key=lambda p: (-p.score, p.leave_at, p.enter_at))
+    kept: list[Plan] = []
+    for plan in found:                           # three different ideas
+        if all((plan.technique, plan.enters_on) != (k.technique, k.enters_on)
+               for k in kept):
+            kept.append(plan)
+        if len(kept) == limit:
+            break
+    return kept
