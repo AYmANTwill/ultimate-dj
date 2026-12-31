@@ -22,6 +22,10 @@ _MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09,
 _MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53,
                             2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 
+_TEMPO_HOP = 256
+_TEMPO_RANGE = (70.0, 180.0)
+_BODY_SECONDS = 120
+
 _PITCH_NAMES = ["C", "C#", "D", "D#", "E", "F",
                 "F#", "G", "G#", "A", "A#", "B"]
 
@@ -40,6 +44,8 @@ def detect_key(y: np.ndarray, sr: int) -> tuple[str, float]:
     """
     chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
     mean_chroma = chroma.mean(axis=1)
+    if mean_chroma.std() == 0:
+        return "?", 0.0
 
     correlations: list[tuple[float, str]] = []
     for shift in range(12):
@@ -65,15 +71,29 @@ def detect_key(y: np.ndarray, sr: int) -> tuple[str, float]:
 
 
 def detect_bpm(y: np.ndarray, sr: int) -> float:
-    """Detect BPM using librosa beat tracker."""
-    tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-    if isinstance(tempo, np.ndarray):
-        tempo = float(tempo[0])
-    return round(float(tempo), 1)
+    """Detect a constant tempo to about 0.1 BPM, 0.0 when there is no beat.
+
+    librosa's own tempo can only take the ~30 values its lag grid allows
+    (129.2, 136.0, 143.6...). A long FFT of the onset envelope has no such
+    grid: the tempo is where beat, half-beat and quarter-beat pulses agree.
+    """
+    onsets = librosa.onset.onset_strength(y=y, sr=sr, hop_length=_TEMPO_HOP)
+    onsets = onsets - onsets.mean()
+    if len(onsets) < 2 or onsets.std() == 0:
+        return 0.0
+    n_fft = 1 << 19
+    pulse = np.abs(np.fft.rfft(onsets * np.hanning(len(onsets)), n_fft))
+    pulse_bpm = np.fft.rfftfreq(n_fft, _TEMPO_HOP / sr) * 60.0
+    tempos = np.arange(_TEMPO_RANGE[0], _TEMPO_RANGE[1] + 0.005, 0.01)
+    strength = sum(np.interp(tempos * m, pulse_bpm, pulse) for m in (1, 2, 4))
+    bpm = float(tempos[int(np.argmax(strength))])
+    # Produced music nearly always sits on a whole BPM.
+    return float(round(bpm)) if abs(bpm - round(bpm)) <= 0.05 else round(bpm, 2)
 
 
 def detect_beat_grid(y: np.ndarray, sr: int,
-                      *, max_beats: int = 4096) -> tuple[float, list[float]]:
+                      *, bpm: float = 0.0,
+                      max_beats: int = 4096) -> tuple[float, list[float]]:
     """Detect BPM AND the position (in seconds) of every beat onset.
 
     The DJ-relevant payload here is the beat list: with it the deck can
@@ -81,16 +101,19 @@ def detect_beat_grid(y: np.ndarray, sr: int,
     real BPM-sync (time-stretch one deck so the beats line up with the
     other deck's grid).
 
+    Pass a known `bpm` to place the beats at that tempo.
+
     Returns (bpm, beats_seconds). `beats_seconds` is capped at
     `max_beats` entries to keep DB rows compact — for a 6-minute track
     at 130 BPM that's ~780 beats, well within the cap.
     """
-    tempo, beat_frames = librosa.beat.beat_track(y=y, sr=sr)
-    if isinstance(tempo, np.ndarray):
-        tempo = float(tempo[0])
+    bpm = bpm or detect_bpm(y, sr)
+    if not bpm:
+        return 0.0, []
+    _, beat_frames = librosa.beat.beat_track(y=y, sr=sr, bpm=bpm)
     beat_times = librosa.frames_to_time(beat_frames, sr=sr)
     beats = [round(float(t), 4) for t in beat_times[:max_beats]]
-    return round(float(tempo), 1), beats
+    return bpm, beats
 
 
 def detect_energy(y: np.ndarray) -> float:
@@ -209,11 +232,19 @@ def analyze_track(path: str) -> dict:
     # resampy, whose numba dependency is broken with NumPy 2.2.
     y, sr = librosa.load(path, sr=22050, mono=True, duration=dur,
                           res_type="polyphase")
-    bpm, beat_grid = detect_beat_grid(y, sr)
-    key, key_confidence = detect_key(y, sr)
+    duration = get_duration(path)
+    # Tempo and key come from the body of the track: DJ intros are often
+    # beatless or have no melody.
+    body = y
+    offset = min(60.0, duration * 0.25)
+    if duration - offset >= _BODY_SECONDS / 2:
+        body, _ = librosa.load(path, sr=22050, mono=True, offset=offset,
+                               duration=_BODY_SECONDS, res_type="polyphase")
+    bpm = detect_bpm(body, sr)
+    _, beat_grid = detect_beat_grid(y, sr, bpm=bpm)
+    key, key_confidence = detect_key(body, sr)
     energy = detect_energy(y)
     camelot = CAMELOT_MAP.get(key, "?")
-    duration = get_duration(path)
 
     # Structure boundaries (intro/outro/drops). Best-effort — if it
     # fails, we just leave the fields None and the Mixer falls back to

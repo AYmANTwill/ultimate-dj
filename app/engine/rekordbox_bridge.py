@@ -11,6 +11,7 @@ Services
 --------
     is_available()        -> pyrekordbox importable AND a local
                              Rekordbox 6/7 database found
+    import_analysis()     -> copy Rekordbox's BPM and key onto our library
     import_history_sets() -> write every history session as a cached
                              tracklist (data/tracklists/*.json, same
                              shape as 1001tracklists scrapes) so the
@@ -81,6 +82,66 @@ def _library_path_index() -> dict[str, tuple[str, str]]:
             artist, title = title.split(" - ", 1)
         idx[_norm_path(r["path"])] = (artist.strip(), title.strip())
     return idx
+
+
+def import_analysis(conn=None) -> dict:
+    """Copy Rekordbox's own BPM and key onto matching library rows.
+
+    Reads master.db and writes OUR database only: neither Rekordbox's
+    database nor any audio file is touched. A BPM locked by the DJ wins.
+    Returns {matched, updated} or {error}.
+    """
+    if not is_available():
+        return {"error": "pyrekordbox non installé ou Rekordbox absent"}
+    try:
+        from pyrekordbox.db6 import DjmdContent, DjmdKey
+        db = _open_db()
+        try:
+            rows = (db.session.query(DjmdContent.FolderPath, DjmdContent.BPM,
+                                     DjmdKey.ScaleName)
+                    .outerjoin(DjmdKey, DjmdContent.KeyID == DjmdKey.ID)
+                    .filter(DjmdContent.rb_local_deleted == 0).all())
+        finally:
+            db.close()
+    except Exception as e:
+        log_warning(f"rekordbox_bridge: lecture BPM/clé impossible: {e}")
+        return {"error": f"lecture de master.db impossible : {e}"}
+    if conn is None:
+        from app.engine.library import get_connection
+        conn = get_connection()
+    return apply_analysis(conn, rows)
+
+
+def apply_analysis(conn, rows) -> dict:
+    """Write (path, bpm x 100, key name) rows onto matching user tracks."""
+    from app.config import CAMELOT_KEYS, to_camelot
+    ref = {_norm_path(p): (b, k) for p, b, k in rows if p}
+    updates = []
+    for r in conn.execute(
+            "SELECT path, key, camelot FROM tracks "
+            "WHERE COALESCE(source, 'user') = 'user'").fetchall():
+        bpm, key = ref.get(_norm_path(r["path"]), (0, ""))
+        if not bpm:
+            continue
+        camelot = to_camelot(key)
+        known = camelot != "?"
+        updates.append({
+            "path": r["path"], "bpm": round(bpm / 100.0, 2),
+            "key": CAMELOT_KEYS[camelot] if known else r["key"],
+            "camelot": camelot if known else r["camelot"]})
+    before = conn.total_changes
+    with conn:
+        conn.executemany(
+            "UPDATE tracks SET "
+            "bpm = CASE WHEN bpm_locked = 1 THEN bpm ELSE :bpm END, "
+            "key = :key, camelot = :camelot, analysis_source = 'rekordbox' "
+            "WHERE path = :path AND (analysis_source IS NOT 'rekordbox' "
+            "OR key IS NOT :key OR camelot IS NOT :camelot "
+            "OR (COALESCE(bpm_locked, 0) = 0 AND bpm IS NOT :bpm))", updates)
+    changed = conn.total_changes - before
+    log_info(f"rekordbox_bridge: {len(updates)} morceaux reconnus, "
+             f"{changed} BPM/clés mis à jour")
+    return {"matched": len(updates), "updated": changed}
 
 
 def import_history_sets(min_tracks: int = _MIN_TRACKS_PER_SET) -> dict:

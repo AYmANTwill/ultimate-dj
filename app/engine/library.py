@@ -175,6 +175,9 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             # the bitrate family the audio itself betrays. 999 = full
             # band. Catches transcodes the container bitrate hides.
             ("est_kbps",       "INTEGER"),
+            # 'rekordbox' = BPM/key copied from Rekordbox. A later scan
+            # must not replace them with our own, less accurate, estimate.
+            ("analysis_source", "TEXT"),
         ]:
             if col not in existing_cols:
                 try:
@@ -185,6 +188,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         # as sentinel for "unknown" — they'll sort to the bottom of
         # 'recent' lists, which is correct behaviour)
         conn.execute("UPDATE tracks SET added_at = 0 WHERE added_at IS NULL")
+        repair_camelot(conn)
 
         # Indexes for common filters
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tracks_bpm ON tracks(bpm)")
@@ -211,6 +215,16 @@ def get_connection() -> sqlite3.Connection:
     _ensure_schema(conn)
     _local.conn = conn
     return conn
+
+
+def repair_camelot(conn: sqlite3.Connection) -> int:
+    """Realign stored Camelot codes with the key name of each track.
+    Older versions saved "?" or a wrong code for several keys."""
+    stale = [(CAMELOT_MAP[r[1]], r[0]) for r in conn.execute(
+        "SELECT path, key, camelot FROM tracks").fetchall()
+        if r[1] in CAMELOT_MAP and r[2] != CAMELOT_MAP[r[1]]]
+    conn.executemany("UPDATE tracks SET camelot = ? WHERE path = ?", stale)
+    return len(stale)
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
@@ -304,6 +318,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
         ("audio_purged",   "INTEGER DEFAULT 0"),
         ("bitrate",        "INTEGER"),
         ("est_kbps",       "INTEGER"),
+        ("analysis_source", "TEXT"),
     ]:
         if col not in existing_cols:
             try:
@@ -316,7 +331,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
 def upsert_track(conn: sqlite3.Connection, info: dict):
     """Insert or update a track. Auto-stamps added_at on first insert.
     If the track has bpm_locked=1, the BPM column is NOT overwritten by
-    a fresh analysis — the DJ's manual override wins."""
+    a fresh analysis — the DJ's manual override wins. BPM and key copied
+    from Rekordbox are kept too."""
     import json
     import time
     payload = dict(info)
@@ -351,9 +367,12 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
         ON CONFLICT(path) DO UPDATE SET
             title          = :title,
             bpm            = CASE WHEN tracks.bpm_locked = 1
+                                    OR tracks.analysis_source = 'rekordbox'
                                   THEN tracks.bpm ELSE :bpm END,
-            key            = :key,
-            camelot        = :camelot,
+            key            = CASE WHEN tracks.analysis_source = 'rekordbox'
+                                  THEN tracks.key ELSE :key END,
+            camelot        = CASE WHEN tracks.analysis_source = 'rekordbox'
+                                  THEN tracks.camelot ELSE :camelot END,
             energy         = :energy,
             duration       = :duration,
             key_confidence = :key_confidence,
@@ -602,7 +621,8 @@ def corrupt_count(conn: sqlite3.Connection) -> int:
 def recent_tracks(conn: sqlite3.Connection, limit: int = 10) -> list[dict]:
     """Most recently added tracks, newest first."""
     rows = conn.execute(
-        "SELECT * FROM tracks ORDER BY added_at DESC, rowid DESC LIMIT ?",
+        "SELECT * FROM tracks WHERE COALESCE(source, 'user') = 'user' "
+        "ORDER BY added_at DESC, rowid DESC LIMIT ?",
         (limit,)).fetchall()
     return [dict(r) for r in rows]
 
@@ -611,7 +631,9 @@ def unrated_count(conn: sqlite3.Connection) -> int:
     """Count tracks the DJ hasn't rated yet (rating = 0 or NULL)."""
     row = conn.execute(
         "SELECT COUNT(*) FROM tracks "
-        "WHERE rating IS NULL OR rating = 0").fetchone()
+        "WHERE COALESCE(rating, 0) = 0 "
+        "AND COALESCE(source, 'user') = 'user' "
+        "AND path NOT IN (SELECT path FROM trash)").fetchone()
     return int(row[0] if row else 0)
 
 
@@ -929,7 +951,15 @@ def find_duplicates(conn: sqlite3.Connection) -> list[list[dict]]:
     Two tracks are considered duplicates if their normalised title matches
     AND their BPM is within 1 unit AND their Camelot codes are equal.
     """
-    rows = [dict(r) for r in conn.execute("SELECT * FROM tracks").fetchall()]
+    return _duplicate_groups(conn, "*")
+
+
+def _duplicate_groups(conn: sqlite3.Connection,
+                      columns: str) -> list[list[dict]]:
+    rows = [dict(r) for r in conn.execute(
+        f"SELECT {columns} FROM tracks "
+        "WHERE COALESCE(source, 'user') = 'user' "
+        "AND path NOT IN (SELECT path FROM trash)").fetchall()]
     buckets: dict[tuple, list[dict]] = {}
     for r in rows:
         key = (
@@ -948,27 +978,9 @@ def find_duplicates(conn: sqlite3.Connection) -> list[list[dict]]:
 
 
 def duplicate_count(conn: sqlite3.Connection) -> int:
-    """
-    Fast approximate duplicate count for the dashboard.
-    Equivalent to ``sum(len(g) - 1 for g in find_duplicates())`` but pushed
-    into SQLite — no row materialisation in Python, scales to 100k tracks.
-
-    Counts tracks that share the same (rounded BPM, camelot) bucket as
-    another track. The Python-side normalised-title comparison is skipped
-    here for speed; the dashboard tile is a hint, not a definitive list.
-    """
-    row = conn.execute("""
-        WITH grouped AS (
-            SELECT COUNT(*) AS n
-            FROM tracks
-            WHERE COALESCE(camelot, '') != ''
-              AND COALESCE(title, '')   != ''
-            GROUP BY ROUND(COALESCE(bpm, 0)), COALESCE(camelot, '')
-            HAVING COUNT(*) > 1
-        )
-        SELECT COALESCE(SUM(n - 1), 0) FROM grouped
-    """).fetchone()
-    return int(row[0] if row else 0)
+    """How many tracks are extra copies, as listed by find_duplicates()."""
+    return sum(len(g) - 1 for g in
+               _duplicate_groups(conn, "title, bpm, camelot"))
 
 
 def sync_library(conn: sqlite3.Connection,

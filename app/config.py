@@ -97,7 +97,7 @@ CAMELOT_MAP = {
     "A major": "11B", "F# minor": "11A",
     "E major": "12B", "C# minor": "12A",
     "B major": "1B",  "G# minor": "1A",
-    "F# major": "6B", "D# minor": "6A",
+    "F# major": "2B", "D# minor": "2A",
     "Db major": "3B", "Bb minor": "3A",
     "Ab major": "4B", "F minor": "4A",
     "Eb major": "5B", "C minor": "5A",
@@ -106,6 +106,26 @@ CAMELOT_MAP = {
 }
 
 CAMELOT_KEYS = {v: k for k, v in CAMELOT_MAP.items()}
+
+# Other spellings of the same keys. The analyzer names pitches with sharps
+# only, so without these every A# minor, G# major… ended up as "?".
+CAMELOT_MAP.update({
+    "C# major": "3B", "A# minor": "3A",
+    "G# major": "4B", "D# major": "5B", "A# major": "6B",
+    "Gb major": "2B", "Eb minor": "2A", "Ab minor": "1A",
+    "Db minor": "12A", "Gb minor": "11A", "Cb major": "1B",
+})
+
+
+def to_camelot(name: str) -> str:
+    """'8A', 'Am', 'A minor' or 'F#' -> Camelot code, '?' when unknown."""
+    name = (name or "").strip()
+    if name.upper() in CAMELOT_KEYS:
+        return name.upper()
+    if name in CAMELOT_MAP:
+        return CAMELOT_MAP[name]
+    scale = "minor" if name.endswith("m") else "major"
+    return CAMELOT_MAP.get(f"{name.removesuffix('m')} {scale}", "?")
 
 # ── Theme colours ────────────────────────────────────────────────
 

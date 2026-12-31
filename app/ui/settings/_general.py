@@ -228,9 +228,9 @@ class GeneralMixin:
             text="OFF (par défaut, recommandé) — nos analyses restent "
                  "dans la DB d'Ultimate DJ. Rekordbox fera sa propre "
                  "analyse à l'import, sans interférence.\n"
-                 "ON — nos valeurs BPM/Key sont écrites dans les tags "
-                 "ID3/RIFF/FLAC du fichier. Les autres DJ tools les "
-                 "lisent généralement au lieu de réanalyser.",
+                 "ON — quand tu modifies un BPM à la main, il est aussi "
+                 "écrit dans les tags du fichier. Un scan ou une "
+                 "analyse ne modifie jamais les fichiers.",
             font=ctk.CTkFont(size=10),
             text_color=COLORS["text_dim"],
             justify="left", wraplength=720

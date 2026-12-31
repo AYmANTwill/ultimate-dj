@@ -14,7 +14,7 @@ import customtkinter as ctk
 from tkinter import filedialog
 
 from app.config import COLORS, load_config
-from app.engine.analyzer import analyze_track, write_tags
+from app.engine.analyzer import analyze_track
 from app.engine.library import get_connection, upsert_track
 from app.logger import log_error, log_info
 from app.ui.fastlist import FastList
@@ -258,7 +258,6 @@ class AnalyzePage(ctk.CTkFrame):
 
             try:
                 info = analyze_track(path)
-                write_tags(path, info["bpm"], info["key"])
                 upsert_track(conn, info)
                 results.append(info)
                 # Result rows aren't throttled — every track gets its row,
@@ -268,6 +267,9 @@ class AnalyzePage(ctk.CTkFrame):
             except Exception as e:
                 log_error(f"analyze_track failed: {path}", e)
                 self.after(0, lambda p=path, e=e: self._add_error_row(p, str(e)))
+
+        from app.engine import rekordbox_bridge
+        rekordbox_bridge.import_analysis(conn)
 
         done = len(results)
 

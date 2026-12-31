@@ -19,7 +19,7 @@ from app.engine.library import (
     get_connection, all_tracks, search_tracks, delete_track, track_count,
     sync_library, find_duplicates, set_rating, override_bpm, set_genre,
 )
-# analyze_track + write_tags pull librosa transitively — librosa is
+# analyze_track pulls librosa transitively — librosa is
 # slow to import (~1.5 s cold). They're only used in the reanalyse
 # and sync workers, both of which run off-thread, so we defer the
 # import to those callsites instead of paying the cost at app boot.
@@ -552,7 +552,7 @@ class LibraryPage(ctk.CTkFrame):
         def work():
             # Deferred import — librosa is ~1.5 s to load on a cold
             # filesystem cache; not paying that at app boot
-            from app.engine.analyzer import analyze_track, write_tags
+            from app.engine.analyzer import analyze_track
             conn = get_connection()
             done = errs = 0
             for i, t in enumerate(tracks, 1):
@@ -563,15 +563,12 @@ class LibraryPage(ctk.CTkFrame):
                     # Drop the lock so the new analysis isn't blocked
                     # by upsert_track's bpm_locked CASE expression.
                     conn.execute(
-                        "UPDATE tracks SET bpm_locked = 0 WHERE path = ?",
+                        "UPDATE tracks SET bpm_locked = 0, "
+                        "analysis_source = NULL WHERE path = ?",
                         (path,))
                     conn.commit()
                     info = analyze_track(path)
                     upsert_track(conn, info)
-                    # write_tags is a no-op unless the user opted in
-                    # via Settings → Interop, so this never mutates
-                    # files by accident.
-                    write_tags(path, info["bpm"], info["key"])
                     done += 1
                 except Exception as e:
                     errs += 1
@@ -696,7 +693,7 @@ class LibraryPage(ctk.CTkFrame):
         from app.engine import tasks as task_registry
         # Deferred — librosa import is slow, paid here in the worker
         # instead of at app boot
-        from app.engine.analyzer import analyze_track, write_tags
+        from app.engine.analyzer import analyze_track
         task = task_registry.register(
             "Sync Library", message="scan du dossier…")
         try:
@@ -757,7 +754,6 @@ class LibraryPage(ctk.CTkFrame):
                     continue
                 try:
                     info = analyze_track(path)
-                    write_tags(path, info["bpm"], info["key"])
                     upsert_track(conn, info)
                     # Whatever was previously flagged as corrupt and now
                     # parses cleanly = repaired since last scan
@@ -782,6 +778,8 @@ class LibraryPage(ctk.CTkFrame):
                     task_registry.update(
                         task.id, progress=i / n, eta_s=eta_s,
                         message=f"{i}/{n}  ·  {Path(path).name[:32]}")
+            from app.engine import rekordbox_bridge
+            rekordbox_bridge.import_analysis(conn)
             if n > 0:
                 task_registry.complete(
                     task.id, success=(errs == 0),

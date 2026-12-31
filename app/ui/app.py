@@ -213,7 +213,8 @@ class App(ctk.CTk):
             # Import analyzer (and its librosa dependency) inside the
             # worker thread — keeps the main thread responsive while the
             # heavy modules load.
-            from app.engine.analyzer import analyze_track, write_tags
+            from app.engine import rekordbox_bridge
+            from app.engine.analyzer import analyze_track
             try:
                 conn = library.get_connection()
                 result = library.sync_library(conn, roots)
@@ -229,12 +230,12 @@ class App(ctk.CTk):
                     try:
                         info = analyze_track(path)
                         library.upsert_track(conn, info)
-                        write_tags(path, info["bpm"], info["key"])
                         done += 1
                     except Exception as e:
                         errs += 1
                         log_warning(f"auto_scan analyse failed for "
                                      f"{path}: {e}")
+                rekordbox_bridge.import_analysis(conn)
                 if new or removed:
                     log_info(f"auto_scan done — analysed {done}, "
                              f"{errs} errors, removed {removed}")
