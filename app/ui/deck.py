@@ -6,7 +6,8 @@ deck of `engine.player`. The deck identity ("A" / "B") is passed in so
 the same widget can be used for crossfade preview between two tracks.
 
 Visual structure:
-    [waveform strip with playhead + cue markers]
+    [structure ribbon: INTRO | BREAK | DROP 1 | ... ]
+    [waveform tinted by section, with playhead + cue markers]
     [time ─────●───── total]
     [▶ ⏸ ⏹]   [vol slider]   [+ cue]
     [cue chips: 1 INTRO  2 DROP  3 OUTRO …  (click to jump, right-click to delete)]
@@ -21,12 +22,24 @@ import customtkinter as ctk
 import numpy as np
 
 from app.config import COLORS
-from app.engine import player
-from app.engine.library import get_cue_points, get_beat_grid, get_drops
+from app.engine import player, waveform
+from app.engine.library import get_cue_points, get_sections
 from app.ui.helpers import font
 
 
-_WF_HEIGHT = 80
+_RIBBON_HEIGHT = 18
+_WAVE_HEIGHT = 84
+_WF_HEIGHT = _RIBBON_HEIGHT + _WAVE_HEIGHT
+
+# label -> (name shown, colour)
+_SECTION_STYLE = {
+    "intro":  ("INTRO", "#4f8cff"),
+    "groove": ("GROOVE", "#7f86b8"),
+    "break":  ("BREAK", "#2fbf9f"),
+    "build":  ("MONTÉE", "#ffb53d"),
+    "drop":   ("DROP", "#ff4d7d"),
+    "outro":  ("OUTRO", "#9b6bff"),
+}
 
 
 class DeckWidget(ctk.CTkFrame):
@@ -37,10 +50,9 @@ class DeckWidget(ctk.CTkFrame):
         self._track_path: str = ""
         self._waveform: np.ndarray = np.zeros(1, dtype=np.float32)
         self._cues: list[dict] = []
-        self._beats: list[float] = []      # beat times in seconds
-        self._intro_end: float | None = None
-        self._outro_start: float | None = None
-        self._drops: list[float] = []
+        self._sections: list[dict] = []
+        self._stored_duration = 0.0
+        self._loading = False
         self._on_cues_changed = on_cues_changed
         self._tick_job: str | None = None
         self._build()
@@ -131,32 +143,32 @@ class DeckWidget(ctk.CTkFrame):
         self._stop()
         self._track_path = track["path"]
         self._cues = list(get_cue_points(track))
-        self._beats = list(get_beat_grid(track))   # detected beat times (s)
-        # Structure boundaries from engine.segmentation. None = not yet
-        # segmented (we just don't draw the markers in that case).
-        ie = track.get("intro_end")
-        os_ = track.get("outro_start")
-        self._intro_end = float(ie) if ie is not None else None
-        self._outro_start = float(os_) if os_ is not None else None
-        self._drops = list(get_drops(track))
-        self._waveform = np.zeros(1, dtype=np.float32)
-        self.dur_label.configure(text="…")
+        self._sections = get_sections(track)
+        self._stored_duration = float(track.get("duration") or 0.0)
+        self._loading = True
+        known = waveform.cached(self._track_path)
+        self._waveform = (np.zeros(1, dtype=np.float32) if known is None
+                          else known)
+        self.dur_label.configure(text=_fmt(self._stored_duration))
         self.pos_label.configure(text="0:00")
         self._redraw_waveform()
         self._render_cue_chips()
-        # Compute waveform off-thread so the popup pops instantly
-        threading.Thread(
-            target=self._wave_thread, args=(self._track_path,),
-            daemon=True).start()
+        threading.Thread(target=self._decode_thread, args=(self._track_path,),
+                         daemon=True, name="deck-load").start()
 
-    def _wave_thread(self, path: str):
-        wf = player.waveform(path)
-        # Make sure the user hasn't switched track in the meantime
-        if self._track_path == path:
-            self.after(0, lambda w=wf: self._on_wave_ready(w))
+    def _decode_thread(self, path: str):
+        """Decode ahead so Play and Sync answer at once. The waveform, when
+        it is not cached yet, comes out of the same decode."""
+        player.load(self._deck, path)
+        self.after(0, lambda: self._on_decoded(path))
 
-    def _on_wave_ready(self, wf: np.ndarray):
-        self._waveform = wf
+    def _on_decoded(self, path: str):
+        if self._track_path != path:
+            return
+        self._loading = False
+        peaks = waveform.cached(path)
+        if peaks is not None:
+            self._waveform = peaks
         self._redraw_waveform()
 
     # ── Transport ────────────────────────────────────────────────
@@ -166,228 +178,155 @@ class DeckWidget(ctk.CTkFrame):
             return
         if player.is_playing(self._deck):
             player.pause(self._deck)
-            self.play_btn.configure(text="▶  Play",
-                                     fg_color=COLORS["success"])
-        elif player.current_path(self._deck) == self._track_path:
-            player.resume(self._deck)
-            self.play_btn.configure(text="⏸  Pause",
-                                     fg_color=COLORS["warning"])
-            self._start_tick()
+            self._show_playing(False)
         else:
-            ok = player.play(self._deck, self._track_path)
-            if ok:
-                player.set_volume(self._deck, float(self.vol_var.get()))
-                dur = player.duration(self._deck)
-                self.dur_label.configure(text=_fmt(dur))
-                self.play_btn.configure(text="⏸  Pause",
-                                         fg_color=COLORS["warning"])
-                self._start_tick()
+            player.play(self._deck, self._track_path)
+            player.set_volume(self._deck, float(self.vol_var.get()))
+            self._start_tick()
+
+    def _play_from(self, seconds: float):
+        player.play(self._deck, self._track_path, start_seconds=seconds)
+        self._start_tick()
+
+    def _show_playing(self, playing: bool):
+        self.play_btn.configure(
+            text="⏸  Pause" if playing else "▶  Play",
+            fg_color=COLORS["warning"] if playing else COLORS["success"])
 
     def _stop(self):
         player.stop(self._deck)
-        self.play_btn.configure(text="▶  Play", fg_color=COLORS["success"])
+        self._cancel_tick()
+        self._show_playing(False)
         self.pos_label.configure(text="0:00")
+        self._draw_playhead()
+
+    def _cancel_tick(self):
         if self._tick_job:
             try:
                 self.after_cancel(self._tick_job)
             except Exception:
                 pass
             self._tick_job = None
-        self._redraw_waveform()  # clear playhead
 
     def _start_tick(self):
-        if self._tick_job:
-            try:
-                self.after_cancel(self._tick_job)
-            except Exception:
-                pass
+        self._cancel_tick()
+        self._show_playing(True)
         self._tick()
 
     def _tick(self):
-        pos = player.position(self._deck)
-        dur = player.duration(self._deck)
-        if dur > 0 and pos >= dur:
-            self._stop()
+        """Follow the player: it knows when a track ends or fails to load."""
+        self._tick_job = None
+        if player.current_path(self._deck) != self._track_path:
             return
-        self.pos_label.configure(text=_fmt(pos))
-        # Cheap: only the playhead (1 line). Static + cues stay as-is.
+        if not player.is_playing(self._deck):
+            self._show_playing(False)
+            duration = player.duration(self._deck)
+            if duration and player.position(self._deck) >= duration - 0.05:
+                self._stop()
+            return
+        self.pos_label.configure(
+            text=_fmt(player.position(self._deck))
+            if player.is_ready(self._deck) else "…")
         self._draw_playhead()
-        # 50ms ≈ 20fps — smooth playhead without burning CPU
-        self._tick_job = self.after(50, self._tick)
+        self._tick_job = self.after(40, self._tick)
 
-    # ── Waveform painting ────────────────────────────────────────
-    # Three-layer model:
-    #   "static"   — the waveform peaks themselves (only redrawn when
-    #                the track changes or the canvas is resized)
-    #   "cue"      — cue markers (only redrawn on cue add/remove)
-    #   "playhead" — the moving cursor (redrawn every tick @ 50ms)
-    #
-    # Before this split, _tick redrew all 600 lines of the waveform 20×
-    # per second on the UI thread, which made the panel chunky. Now the
-    # tick only deletes + redraws ONE line (~1ms work) and the heavy
-    # static layer is painted once.
+    # ── Painting ─────────────────────────────────────────────────
+    # The ribbon and the waveform are painted once per track or resize;
+    # only the playhead line moves while playing.
+
+    def _duration(self) -> float:
+        """Known from the library before the audio is decoded."""
+        if player.current_path(self._deck) == self._track_path:
+            return player.duration(self._deck) or self._stored_duration
+        return self._stored_duration
 
     def _redraw_waveform(self):
         """Full repaint — call on track change, resize, or theme reload."""
         self.canvas.delete("all")
         self._draw_static()
-        self._draw_beat_grid()
-        self._draw_structure()
         self._draw_cues()
         self._draw_playhead()
 
     def _draw_static(self):
         c = self.canvas
-        c.delete("static")
         w = max(1, c.winfo_width())
-        h = _WF_HEIGHT
-        wf = self._waveform
-        if wf.size <= 1:
-            c.create_text(w / 2, h / 2,
-                          text="(chargement de la waveform…)",
-                          fill=COLORS["text_dim"],
-                          font=("Segoe UI", 10),
-                          tags=("static",))
+        if not self._track_path:
             return
-        mid = h / 2
-        n = wf.size
-        scale = h * 0.45
-        accent = COLORS["accent"]
-        # Use coords list + create_line in batch — way faster than 600
-        # individual create_line calls because Tk only marshals once.
-        for i in range(0, w, 2):
-            idx = int(i / w * n)
-            v = float(wf[idx]) * scale
-            c.create_line(i, mid - v, i, mid + v,
-                          fill=accent, width=1, tags=("static",))
-
-    def _draw_beat_grid(self):
-        """Subtle vertical ticks at every beat, taller at downbeats
-        (every 4th), tallest at phrase markers (every 16th = 4 bars).
-        Painted under cues + playhead so it never hides them."""
-        c = self.canvas
-        c.delete("beat")
-        if not self._beats:
+        middle = _RIBBON_HEIGHT + _WAVE_HEIGHT / 2
+        colours = self._draw_ribbon(w)
+        if not np.any(self._waveform):
+            c.create_text(w / 2, middle, fill=COLORS["text_dim"],
+                          text=("chargement…" if self._loading
+                                else "forme d'onde illisible"),
+                          font=("Segoe UI", 10))
             return
-        dur = player.duration(self._deck) if self._track_path else 0.0
-        if dur <= 0:
-            # Fall back to last beat time + bar margin so we can still
-            # draw before audio is loaded
-            dur = self._beats[-1] + 1.0 if self._beats else 0.0
-            if dur <= 0:
-                return
-        w = max(1, c.winfo_width())
-        h = _WF_HEIGHT
-        # Three styles → three colour stops + heights
-        text_dim = COLORS["text_dim"]
-        accent = COLORS["accent"]
-        for i, t in enumerate(self._beats):
-            x = int(t / dur * w)
-            if x < 0 or x > w:
-                continue
-            if i % 16 == 0:           # phrase (every 4 bars)
-                c.create_line(x, 0, x, h, fill=accent, width=1,
-                              tags=("beat",))
-            elif i % 4 == 0:          # downbeat
-                c.create_line(x, 0, x, h, fill=accent, width=1,
-                              dash=(2, 4), tags=("beat",))
-            else:                     # off-beat — tiny tick top/bottom only
-                c.create_line(x, 0, x, 4, fill=text_dim, width=1,
-                              tags=("beat",))
-                c.create_line(x, h - 4, x, h, fill=text_dim, width=1,
-                              tags=("beat",))
+        columns = range(1, w, 3)
+        at = np.linspace(0, len(self._waveform), len(columns) + 1).astype(int)
+        for x, a, b, colour in zip(columns, at, at[1:], colours(columns)):
+            half = max(1.0, float(self._waveform[a:max(b, a + 1)].mean())
+                       * _WAVE_HEIGHT * 0.46)
+            c.create_line(x, middle - half, x, middle + half,
+                          fill=colour, width=2)
 
-    def _draw_structure(self):
-        """Vertical green wash up to intro_end and from outro_start.
-        Tiny labels above the waveform mark where each boundary is.
-        Painted under cues + playhead so they never hide them."""
-        c = self.canvas
-        c.delete("structure")
-        if self._intro_end is None and self._outro_start is None:
-            return
-        dur = player.duration(self._deck) if self._track_path else 0.0
-        if dur <= 0:
-            # Use the structure's own duration as fallback before audio loads
-            if self._outro_start:
-                dur = max(dur, self._outro_start + 8.0)
-            if dur <= 0:
-                return
-        w = max(1, c.winfo_width())
-        h = _WF_HEIGHT
-        # Subtle washes (filled rectangles via 4-pt polyline trick) +
-        # small top labels so the user knows what they're looking at.
-        success = COLORS["success"]
-        warning = COLORS["warning"]
-
-        if self._intro_end and self._intro_end > 0:
-            x = int(self._intro_end / dur * w)
-            x = max(2, min(x, w - 2))
-            # Vertical line at intro_end
-            c.create_line(x, 0, x, h, fill=success, width=1,
-                           dash=(4, 3), tags=("structure",))
-            c.create_text(x - 2, h - 4, text="◀ INTRO",
-                           fill=success, anchor="se",
-                           font=("Segoe UI", 8, "bold"),
-                           tags=("structure",))
-
-        if self._outro_start and self._outro_start < dur:
-            x = int(self._outro_start / dur * w)
-            x = max(2, min(x, w - 2))
-            c.create_line(x, 0, x, h, fill=warning, width=1,
-                           dash=(4, 3), tags=("structure",))
-            c.create_text(x + 2, h - 4, text="OUTRO ▶",
-                           fill=warning, anchor="sw",
-                           font=("Segoe UI", 8, "bold"),
-                           tags=("structure",))
-
-        # Drops — small downward triangles at the top of the canvas
-        # (subtle, doesn't compete with cue markers below)
-        accent2 = COLORS["accent2"]
-        for t_drop in self._drops:
-            x = int(t_drop / dur * w)
-            if x < 2 or x > w - 2:
-                continue
-            c.create_polygon(x - 4, 0, x + 4, 0, x, 6,
-                              fill=accent2, outline="",
-                              tags=("structure",))
+    def _draw_ribbon(self, w: int) -> Callable[[range], list[str]]:
+        """Named blocks above the waveform. Returns the x -> colour lookup."""
+        c, duration = self.canvas, self._duration()
+        if not self._sections or duration <= 0:
+            if self._sections == [] and not self._loading:
+                c.create_text(4, _RIBBON_HEIGHT / 2, anchor="w",
+                              text="structure pas encore analysée",
+                              fill=COLORS["text_dim"], font=("Segoe UI", 8))
+            return lambda columns: [COLORS["accent"]] * len(columns)
+        drops = sum(s["label"] == "drop" for s in self._sections)
+        seen, edges, palette = 0, [], []
+        for section in self._sections:
+            name, colour = _SECTION_STYLE[section["label"]]
+            if section["label"] == "drop":
+                seen += 1
+                name = f"{name} {seen}" if drops > 1 else name
+            x0 = section["start"] / duration * w
+            x1 = section["end"] / duration * w
+            edges.append(x1)
+            palette.append(colour)
+            c.create_rectangle(x0 + 1, 1, x1 - 1, _RIBBON_HEIGHT - 3,
+                               fill=colour, outline="")
+            # Full name if it fits, initial if not, nothing in slivers.
+            for text in (name, name[0] + name[-1] if seen and name[-1].isdigit()
+                         else name[0]):
+                if x1 - x0 > 7 * len(text) + 4:
+                    c.create_text((x0 + x1) / 2, _RIBBON_HEIGHT / 2 - 1,
+                                  text=text, fill="#10101c",
+                                  font=("Segoe UI", 8, "bold"))
+                    break
+        return lambda columns: [
+            palette[min(int(np.searchsorted(edges, x)), len(palette) - 1)]
+            for x in columns]
 
     def _draw_cues(self):
         c = self.canvas
         c.delete("cue")
-        w = max(1, c.winfo_width())
-        h = _WF_HEIGHT
-        dur = player.duration(self._deck) if self._track_path else 0.0
-        if dur <= 0:
+        w, duration = max(1, c.winfo_width()), self._duration()
+        if duration <= 0:
             return
-        accent2 = COLORS["accent2"]
         for cue in self._cues:
-            t = float(cue.get("position", 0.0))
-            x = int(t / dur * w)
-            c.create_line(x, 0, x, h,
-                          fill=accent2, width=2, tags=("cue",))
-            c.create_text(x + 3, 8,
+            x = float(cue.get("position", 0.0)) / duration * w
+            c.create_line(x, _RIBBON_HEIGHT, x, _WF_HEIGHT,
+                          fill=COLORS["accent2"], width=2, tags=("cue",))
+            c.create_text(x + 4, _WF_HEIGHT - 8,
                           text=cue.get("label", "")[:8],
-                          fill=accent2, anchor="w",
-                          font=("Segoe UI", 8, "bold"),
-                          tags=("cue",))
+                          fill=COLORS["text"], anchor="w",
+                          font=("Segoe UI", 8, "bold"), tags=("cue",))
 
     def _draw_playhead(self):
-        """The only thing redrawn at 20fps. Single delete + single line."""
+        """The only thing redrawn while playing."""
         c = self.canvas
         c.delete("playhead")
-        if not self._track_path:
+        duration = self._duration()
+        if (duration <= 0
+                or player.current_path(self._deck) != self._track_path):
             return
-        if player.current_path(self._deck) != self._track_path:
-            return
-        dur = player.duration(self._deck)
-        if dur <= 0:
-            return
-        w = max(1, c.winfo_width())
-        h = _WF_HEIGHT
-        pos = player.position(self._deck)
-        px = int(pos / dur * w)
-        c.create_line(px, 0, px, h,
-                      fill=COLORS["warning"], width=2,
+        x = player.position(self._deck) / duration * max(1, c.winfo_width())
+        c.create_line(x, 0, x, _WF_HEIGHT, fill="#ffffff", width=2,
                       tags=("playhead",))
 
     def _on_key(self, event):
@@ -405,33 +344,15 @@ class DeckWidget(ctk.CTkFrame):
             self._toggle_play()
             return "break"
         if sym in ("home", "0"):
-            try:
-                player.seek(self._deck, 0.0)
-                self.play_btn.configure(text="⏸  Pause",
-                                         fg_color=COLORS["warning"])
-                self._start_tick()
-            except Exception:
-                pass
+            self._play_from(0.0)
             return "break"
 
     def _on_canvas_click(self, event):
         """Click on waveform → seek to that position."""
         if not self._track_path:
             return
-        w = max(1, self.canvas.winfo_width())
-        dur = player.duration(self._deck)
-        if dur <= 0:
-            # No audio loaded yet — load it (fast) then seek
-            ok = player.play(self._deck, self._track_path)
-            if not ok:
-                return
-            dur = player.duration(self._deck)
-            if dur <= 0:
-                return
-        target = (event.x / w) * dur
-        player.seek(self._deck, target)
-        self.play_btn.configure(text="⏸  Pause", fg_color=COLORS["warning"])
-        self._start_tick()
+        width = max(1, self.canvas.winfo_width())
+        self._play_from(event.x / width * self._duration())
 
     # ── Cue points ───────────────────────────────────────────────
 
@@ -500,9 +421,7 @@ class DeckWidget(ctk.CTkFrame):
     def _jump_to(self, cue: dict):
         if not self._track_path:
             return
-        player.seek(self._deck, float(cue.get("position", 0.0)))
-        self.play_btn.configure(text="⏸  Pause", fg_color=COLORS["warning"])
-        self._start_tick()
+        self._play_from(float(cue.get("position", 0.0)))
 
     def _delete_cue(self, idx: int):
         if 0 <= idx < len(self._cues):
@@ -525,6 +444,7 @@ class DeckWidget(ctk.CTkFrame):
 
     def destroy(self):
         self._stop()
+        player.release()
         super().destroy()
 
 

@@ -130,7 +130,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             ("key_confidence", "REAL"),
             ("bpm_locked",     "INTEGER DEFAULT 0"),
             ("added_at",       "INTEGER"),
-            ("beat_grid",      "TEXT"),     # JSON list of beat times (s)
+            ("beat_grid",      "TEXT"),     # JSON, see engine.beatgrid
             # Set to 1 when the file's container is corrupt (typical:
             # WAV with ID3 prefix from the legacy write_tags bug).
             # Library shows a ⚠ badge so the user can run Repair.
@@ -178,6 +178,12 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             # 'rekordbox' = BPM/key copied from Rekordbox. A later scan
             # must not replace them with our own, less accurate, estimate.
             ("analysis_source", "TEXT"),
+            # JSON [{start, end, label, bars, energy}] - the whole track
+            # described bar by bar (engine.segmentation).
+            ("sections",       "TEXT"),
+            # int8 (bars x 4 bands), half dB below the track's loud bars:
+            # sections can be recomputed from it without the audio.
+            ("bar_levels",     "BLOB"),
         ]:
             if col not in existing_cols:
                 try:
@@ -307,7 +313,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
         ("key_confidence", "REAL"),
         ("bpm_locked",     "INTEGER DEFAULT 0"),
         ("added_at",       "INTEGER"),
-        ("beat_grid",      "TEXT"),     # JSON list of beat times in s
+        ("beat_grid",      "TEXT"),     # JSON, see engine.beatgrid
         ("corrupt",        "INTEGER DEFAULT 0"),
         ("embedding",      "BLOB"),
         ("embedding_backend", "TEXT"),
@@ -319,6 +325,8 @@ def init_schema(conn: sqlite3.Connection) -> None:
         ("bitrate",        "INTEGER"),
         ("est_kbps",       "INTEGER"),
         ("analysis_source", "TEXT"),
+        ("sections",       "TEXT"),
+        ("bar_levels",     "BLOB"),
     ]:
         if col not in existing_cols:
             try:
@@ -338,14 +346,13 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
     payload = dict(info)
     payload.setdefault("added_at", int(time.time()))
     payload.setdefault("key_confidence", None)
-    # Serialise beat_grid (list[float] → JSON string)
-    beat_grid = payload.get("beat_grid")
-    payload["beat_grid"] = (json.dumps(list(beat_grid))
-                              if beat_grid else None)
-    # Same for drops list (segmentation output)
-    drops = payload.get("drops")
-    payload["drops"] = (json.dumps(list(drops))
-                          if drops else None)
+    payload["beat_grid"] = (json.dumps(payload["beat_grid"])
+                            if payload.get("beat_grid") else None)
+    # An empty drops list is an answer ("no drop"), None means unknown.
+    for field in ("drops", "sections"):
+        value = payload.get(field)
+        payload[field] = None if value is None else json.dumps(value)
+    payload["bar_levels"] = _levels_blob(payload.get("levels"))
     payload.setdefault("intro_end", None)
     payload.setdefault("outro_start", None)
     # Don't blast user-set fields — leave them NULL on insert, let the
@@ -359,11 +366,13 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
         INSERT INTO tracks
             (path, title, bpm, key, camelot, energy, duration,
              key_confidence, added_at, beat_grid,
-             intro_end, outro_start, drops, source, bitrate)
+             intro_end, outro_start, drops, sections, bar_levels,
+             source, bitrate)
         VALUES
             (:path, :title, :bpm, :key, :camelot, :energy, :duration,
              :key_confidence, :added_at, :beat_grid,
-             :intro_end, :outro_start, :drops, :source, :bitrate)
+             :intro_end, :outro_start, :drops, :sections, :bar_levels,
+             :source, :bitrate)
         ON CONFLICT(path) DO UPDATE SET
             title          = :title,
             bpm            = CASE WHEN tracks.bpm_locked = 1
@@ -380,23 +389,52 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
             intro_end      = COALESCE(:intro_end, tracks.intro_end),
             outro_start    = COALESCE(:outro_start, tracks.outro_start),
             drops          = COALESCE(:drops, tracks.drops),
+            sections       = COALESCE(:sections, tracks.sections),
+            bar_levels     = COALESCE(:bar_levels, tracks.bar_levels),
             source         = COALESCE(:source, tracks.source),
             bitrate        = COALESCE(:bitrate, tracks.bitrate)
     """, payload)
     conn.commit()
 
 
-def set_structure(conn: sqlite3.Connection, path: str, *,
-                   intro_end: float, outro_start: float,
-                   drops: list[float] | None = None) -> None:
-    """Persist segmentation output for one track."""
+def set_structure(conn: sqlite3.Connection, path: str,
+                  structure: dict) -> None:
+    """Persist the output of segmentation.detect_structure."""
     import json
-    drops_json = json.dumps(list(drops)) if drops else None
     conn.execute(
-        "UPDATE tracks SET intro_end = ?, outro_start = ?, drops = ? "
-        "WHERE path = ?",
-        (float(intro_end), float(outro_start), drops_json, path))
+        "UPDATE tracks SET intro_end = ?, outro_start = ?, drops = ?, "
+        "sections = ?, beat_grid = COALESCE(?, beat_grid), "
+        "bar_levels = COALESCE(?, bar_levels) WHERE path = ?",
+        (structure["intro_end"], structure["outro_start"],
+         json.dumps(structure["drops"]), json.dumps(structure["sections"]),
+         json.dumps(structure["grid"]) if structure["grid"] else None,
+         _levels_blob(structure.get("levels")), path))
     conn.commit()
+
+
+def _levels_blob(levels) -> bytes | None:
+    return None if levels is None else levels.tobytes()
+
+
+def get_bar_levels(track: dict):
+    """(bars, 4) levels in dB from the bar_levels column, None if unknown."""
+    import numpy as np
+    from app.engine.segmentation import unpack_levels
+    blob = track.get("bar_levels")
+    return (unpack_levels(np.frombuffer(blob, dtype=np.int8).reshape(-1, 4))
+            if blob else None)
+
+
+def get_sections(track: dict) -> list[dict]:
+    """Decode the sections JSON column, [] when never described."""
+    import json
+    try:
+        return json.loads(track.get("sections") or "[]")
+    except ValueError as e:
+        from app.logger import log_warning
+        log_warning(f"get_sections: corrupt JSON for "
+                    f"{track.get('path', '?')}: {e}")
+        return []
 
 
 def get_drops(track: dict) -> list[float]:
@@ -414,14 +452,13 @@ def get_drops(track: dict) -> list[float]:
         return []
 
 
+_HAS_AUDIO = "COALESCE(corrupt, 0) = 0 AND COALESCE(audio_purged, 0) = 0"
+
+
 def tracks_without_structure(conn: sqlite3.Connection,
                               limit: int | None = None) -> list[dict]:
-    """Tracks that haven't been segmented yet. Used by Settings'
-    'Detect intros/outros' bulk button to retrofit older entries
-    that pre-date the segmentation column."""
-    q = ("SELECT * FROM tracks "
-         "WHERE intro_end IS NULL "
-         "AND COALESCE(corrupt, 0) = 0 "
+    """Tracks whose structure has not been described yet."""
+    q = (f"SELECT * FROM tracks WHERE sections IS NULL AND {_HAS_AUDIO} "
          "ORDER BY added_at DESC")
     if limit is not None:
         q += f" LIMIT {int(limit)}"
@@ -429,30 +466,25 @@ def tracks_without_structure(conn: sqlite3.Connection,
 
 
 def structure_count(conn: sqlite3.Connection) -> tuple[int, int]:
-    """(segmented, total non-corrupt) for the Settings status line."""
-    total = int(conn.execute(
-        "SELECT COUNT(*) FROM tracks "
-        "WHERE COALESCE(corrupt, 0) = 0").fetchone()[0])
-    done = int(conn.execute(
-        "SELECT COUNT(*) FROM tracks "
-        "WHERE intro_end IS NOT NULL "
-        "AND COALESCE(corrupt, 0) = 0").fetchone()[0])
-    return done, total
+    """(described, total with audio) for the Settings status line."""
+    row = conn.execute(
+        "SELECT COUNT(sections), COUNT(*) FROM tracks "
+        f"WHERE {_HAS_AUDIO}").fetchone()
+    return int(row[0]), int(row[1])
 
 
-def get_beat_grid(track: dict) -> list[float]:
-    """Decode the beat_grid JSON column into a list of beat times (s)."""
-    raw = track.get("beat_grid")
-    if not raw:
-        return []
+def get_grid(track: dict) -> list[list[float]]:
+    """Decode the beat_grid column into engine.beatgrid segments. Older
+    rows hold plain beat times without bar numbers: treated as unknown."""
+    import json
     try:
-        import json
-        return [float(t) for t in json.loads(raw)]
-    except Exception as e:
+        grid = json.loads(track.get("beat_grid") or "[]")
+    except ValueError as e:
         from app.logger import log_warning
-        log_warning(f"get_beat_grid: corrupt JSON for "
+        log_warning(f"get_grid: corrupt JSON for "
                     f"{track.get('path', '?')}: {e}")
         return []
+    return grid if grid and isinstance(grid[0], list) else []
 
 
 # ── DJ metadata setters (used by Library/Mixer pages) ─────────────
@@ -1416,17 +1448,39 @@ def find_transitions(
     conn: sqlite3.Connection,
     track: dict,
     limit: int = 10,
+    played: list[dict] = (),
 ) -> list[tuple[dict, float]]:
-    """Find best transitions from the given track."""
-    candidates = all_tracks(conn)
-    scored = []
-    for c in candidates:
-        if c["path"] == track["path"]:
-            continue
-        s = transition_score(track, c)
-        scored.append((c, s))
+    """Best tracks to play after `track`, `played` being the set so far.
+
+    Learned from the DJ's Rekordbox sets when there are enough of them; each
+    track then carries a "why" text. Otherwise ranked by transition_score.
+    """
+    from app.engine import recommender
+    learned = recommender.suggest(conn, track, played, limit)
+    if learned is not None:
+        return [({**s.track, "why": s.reason}, s.score) for s in learned]
+    skip = {track["path"], *(t["path"] for t in played)}
+    scored = [(c, transition_score(track, c))
+              for c in all_tracks(conn) if c["path"] not in skip]
     scored.sort(key=lambda x: -x[1])
     return scored[:limit]
+
+
+def pair_score(track_a: dict, track_b: dict) -> float:
+    """Score of one given transition, on the scale of find_transitions."""
+    from app.engine import recommender
+    learned = recommender.score(_thread_conn(), track_a, track_b)
+    return transition_score(track_a, track_b) if learned is None else learned
+
+
+def next_track(conn: sqlite3.Connection, played: list[dict],
+               skip: set[str]) -> tuple[dict, float] | None:
+    """Best follower of played[-1] whose path is not in `skip`."""
+    for candidate, score in find_transitions(
+            conn, played[-1], limit=len(skip) + 1, played=played[:-1]):
+        if candidate["path"] not in skip:
+            return candidate, score
+    return None
 
 
 def build_setlist_auto(
@@ -1434,24 +1488,12 @@ def build_setlist_auto(
     start_track: dict,
     length: int = 10,
 ) -> list[tuple[dict, float]]:
-    """Auto-build a setlist starting from a track, greedily picking best transitions."""
+    """Build a setlist from a track, picking the best follower each time."""
     setlist = [(start_track, 100.0)]
-    used = {start_track["path"]}
-    current = start_track
-
-    for _ in range(length - 1):
-        candidates = all_tracks(conn)
-        best, best_score = None, -1
-        for c in candidates:
-            if c["path"] in used:
-                continue
-            s = transition_score(current, c)
-            if s > best_score:
-                best, best_score = c, s
+    while len(setlist) < length:
+        played = [t for t, _ in setlist]
+        best = next_track(conn, played, {t["path"] for t in played})
         if best is None:
             break
-        setlist.append((best, best_score))
-        used.add(best["path"])
-        current = best
-
+        setlist.append(best)
     return setlist

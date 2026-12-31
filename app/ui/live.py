@@ -109,16 +109,29 @@ class LivePage(ctk.CTkFrame):
 
         for w in self.sugg_frame.winfo_children():
             w.destroy()
+        played = snap.get("played") or []
+        if played and not any(p.get("matched") for p in played):
+            ctk.CTkLabel(
+                self.sugg_frame, justify="left", wraplength=380,
+                text="Aucun morceau de ce set n'est dans ta bibliothèque. "
+                     "Ajoute son dossier dans Paramètres > Chemins, puis "
+                     "lance Sync Library.",
+                text_color=COLORS["warning"]).pack(padx=10, pady=12)
         for i, s in enumerate(snap.get("suggestions") or [], 1):
             row = ctk.CTkFrame(self.sugg_frame, fg_color="transparent")
             row.pack(fill="x", padx=6, pady=2)
             ctk.CTkLabel(row, text=f"{i:2d}", width=24,
                          font=ctk.CTkFont(size=11),
                          text_color=COLORS["text_dim"]).pack(side="left")
-            ctk.CTkLabel(row, text=s["title"][:52], anchor="w",
+            names = ctk.CTkFrame(row, fg_color="transparent")
+            names.pack(side="left", fill="x", expand=True)
+            ctk.CTkLabel(names, text=s["title"][:52], anchor="w", height=18,
                          font=ctk.CTkFont(size=12),
-                         text_color=COLORS["text"]).pack(
-                side="left", fill="x", expand=True)
+                         text_color=COLORS["text"]).pack(fill="x")
+            if s.get("why"):
+                ctk.CTkLabel(names, text=s["why"], anchor="w", height=14,
+                             font=ctk.CTkFont(size=10),
+                             text_color=COLORS["text_dim"]).pack(fill="x")
             ctk.CTkLabel(
                 row,
                 text=f"{s['bpm']:.0f} · {s['camelot']} · {s['score']:.0f}",

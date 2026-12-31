@@ -1,44 +1,22 @@
 """
-Track-structure segmentation v2 — find the intro / body / outro
-boundaries and the drops that DJs actually mix on. No Rekordbox, no
-cues, no external data: pure signal analysis.
+Track structure: what a DJ sees when looking at a track.
 
-Why v1 failed (measured on the real library)
---------------------------------------------
-v1 was RMS-only at 8 kHz with a 60 %-of-median loudness threshold.
-On loudness-war masters the kick alone puts the FIRST bar above that
-threshold → "no intro" on 39 % of tracks, "no outro" on 41 %, zero
-drops on 72 %. A DJ intro isn't QUIETER on modern masters — it's
-SPARSER: no hats, no leads, no vocals. RMS can't see arrangement;
-the spectrum can.
+The track is read bar by bar. Dance music states its own structure with
+energy: it runs, it empties (break, or a thinner groove), it slams back
+(drop). Every level is compared with the track's OWN loud passages, so a
+techno tool, a two-drop festival track and a song with no drop at all each
+get the description that fits them. Zero drops is a valid answer.
 
-The v2 idea
------------
-1. Decode at 22 050 Hz mono (Nyquist 11 kHz — enough to see hats).
-2. Per 1-second window (0.5 s hop): full-band RMS **and** the
-   high-frequency power ratio (share of spectral power ≥ 4 kHz,
-   where hats / leads / vocals live).
-3. Smooth both with a 5 s moving average.
-4. Body reference = medians over the middle 50 % of the track.
-5. A window is "full arrangement" when BOTH hold:
-       rms  ≥ 40 % of body-median rms
-       hfr  ≥ 60 % of body-median hf-ratio
-6. intro_end  = start of the first ≥ 8 s PERSISTENT full run
-   (a lone FX sweep or vocal shout can't fake 8 s of fullness);
-   outro_start = end of the last such run, scanned backwards.
-7. Drops = breakdown→drop pattern: ≥ 6 s of low fullness followed by
-   a sharp combined-energy jump. Local maxima above a flat median
-   (v1) simply don't exist on compressed masters.
+    detect_structure(path, grid=None, bpm=0) -> dict
+        intro_end, outro_start   seconds
+        drops                    [seconds] - as many as there really are
+        sections                 [{start, end, label, bars, energy}] covering
+                                 the whole track; label is one of LABELS
+        grid                     beat grid used (see engine.beatgrid)
+        levels                   int8 array (bars, 4), see pack_levels
+        duration                 seconds
 
-Tracks with no HF content at all (dark ambient, old rips) fall back
-to the v1 RMS-only rule so nothing regresses to nonsense.
-
-Public API (unchanged from v1)
-------------------------------
-    detect_structure(path) -> dict
-        {intro_end, outro_start, drops, duration} in seconds.
-        intro_end == 0 and outro_start == duration on tracks too
-        short to segment (< 30 s) or that fail to decode.
+Pure signal analysis, read-only on the audio file.
 """
 from __future__ import annotations
 
@@ -46,229 +24,309 @@ from pathlib import Path
 
 import numpy as np
 
-# Decoder lives in embeddings (avoids librosa.load → numba breakage)
+from app.engine import beatgrid, waveform
 from app.engine.embeddings import _decode_audio
 from app.logger import log_warning
 
-_SR = 22050              # need ≥ ~11 kHz Nyquist to see hats
-_WIN = _SR               # 1 s analysis window
-_HOP = _SR // 2          # 0.5 s hop → 2 fps
-_SMOOTH_HOPS = 10        # 5 s moving average
-_BODY_LO_FRAC = 0.25     # body reference = middle 50 %
-_BODY_HI_FRAC = 0.75
-_RANGE_LOW_PCT = 10      # "sparsest state" reference = 10th pct
-_RANGE_RISE = 0.35       # full once 35 % up the track's own 0..1 range
-_HF_SPLIT_HZ = 4000.0    # hats/leads/vocals live above this
-_PERSIST_HOPS = 16       # fullness must hold 8 s to count
-_PERSIST_RELAX = 8       # …relaxed to 4 s if nothing qualifies
+LABELS = ("intro", "groove", "break", "build", "drop", "outro")
+
+_SR = 22050
+_FFT = 2048
+_HOP = 512
+_BANDS_HZ = ((20, 120), (120, 1000), (1000, 4000), (4000, 11025))
+_KICK, _LOW_MID, _HIGH_MID, _HIGH = range(4)
+_FLOOR_DB = -40.0
+
 _MIN_DURATION_S = 30.0
-_DROP_TROUGH_HOPS = 12   # ≥ 6 s of breakdown before a drop
-_DROP_TROUGH_LVL = 0.60  # trough = combined energy under 60 % of med
-_DROP_JUMP_LVL = 0.35    # jump ≥ 35 % of median within 2 hops
-_DROP_MAX = 4
-_DROP_GAP_S = 8.0
+_KICK_OFF_DB = -5.0        # a bar this far under the track's kick level has none
+_MIN_BREAK_BARS = 4        # shorter kick gaps are fills, not breaks
+_MIN_PLAY_BARS = 4         # the kick must stay this long for a real return
+_DROP_RISE_DB = 6.0        # the kick must jump this much out of a break
+_FULL_DB = -5.0            # mids and highs this close to full = arrangement is in
+_BUILD_RISE_DB = 3.0       # a break that climbs this much ends in a build
+_LAYER_DB = 5.0            # change of highs/mids that splits a groove
+_LAYER_BARS = 8
+_LOUDNESS_WEIGHTS = (0.25, 0.3, 0.3, 0.15)   # per band, highs alone say little
+_LOUDNESS_FLOOR_DB = -12.0
+_LIFT_DB = 3.5             # rise from a thinner passage that makes a drop
+_PEAK_DB = -1.5            # ... provided it lands at the track's full level
 
 
-def detect_structure(path: str) -> dict:
-    """Return the intro / outro boundaries + drop hints for a track."""
-    out = {
-        "intro_end":   0.0,
-        "outro_start": 0.0,
-        "drops":       [],
-        "duration":    0.0,
-    }
+def detect_structure(path: str, grid: list | None = None,
+                     bpm: float = 0.0) -> dict:
+    """Describe the structure of an audio file (see module docstring).
+    `grid` and `bpm` save re-measuring what is already known."""
+    out = {"intro_end": 0.0, "outro_start": 0.0, "drops": [],
+           "sections": [], "grid": grid or [], "duration": 0.0,
+           "levels": None}
     try:
-        y, sr = _decode_audio(path, target_sr=_SR, max_seconds=None)
+        y, _ = _decode_audio(path, target_sr=_SR, max_seconds=None)
     except Exception as e:
-        log_warning(f"segmentation: decode failed for "
-                    f"{Path(path).name}: {e}")
+        log_warning(f"segmentation: decode failed for {Path(path).name}: {e}")
         return out
-
-    duration = len(y) / sr
-    out["duration"] = round(duration, 2)
-    out["outro_start"] = out["duration"]
+    duration = len(y) / _SR
+    out["duration"] = out["outro_start"] = round(duration, 2)
+    waveform.store(path, y)
     if duration < _MIN_DURATION_S:
         return out
-
-    rms, hfr = _envelopes(y)
-    n = len(rms)
-    if n < 8:
+    grid = grid or beatgrid.fit(y, _SR, bpm)
+    if not grid:
         return out
-    rms_s = _smooth(rms)
-    hfr_s = _smooth(hfr)
+    bars = beatgrid.downbeats(grid, duration)
+    levels = bar_levels(band_energy(y), _SR / _HOP, bars)
+    return {**out, "grid": grid, "levels": pack_levels(levels),
+            **describe(levels, bars, duration)}
 
-    body_lo = int(n * _BODY_LO_FRAC)
-    body_hi = max(body_lo + 1, int(n * _BODY_HI_FRAC))
-    rms_med = float(np.median(rms_s[body_lo:body_hi]))
-    hf_med = float(np.median(hfr_s[body_lo:body_hi]))
-    if rms_med <= 0:
-        return out
 
-    # "Fullness" curve thresholded against the track's OWN dynamic
-    # range, not against its densest section. That is the DJ
-    # definition: the intro ends at the FIRST sustained lift off the
-    # sparsest level, not when the track reaches peak density. On a
-    # track that keeps building (Anyma - Sentient: real intro 15s, a
-    # SECOND intro/breakdown at 90s) a median-relative threshold only
-    # accepted the post-90s section and wrongly reported 90s.
-    full = _fullness_mask(rms_s, hfr_s, rms_med, hf_med)
-
-    intro_idx = _first_persistent(full[: int(n * 0.60)])
-    outro_idx = _last_persistent(full, start=max(intro_idx,
-                                                 int(n * 0.40)))
-
-    intro_end_s = (intro_idx * _HOP) / sr
-    outro_start_s = ((outro_idx + 1) * _HOP) / sr
-
-    out["intro_end"] = round(min(intro_end_s, duration * 0.5), 2)
-    out["outro_start"] = round(
-        max(outro_start_s, duration * 0.5, out["intro_end"] + 8.0), 2)
-    out["drops"] = _find_drops(rms_s, hfr_s, rms_med, hf_med,
-                                body_lo, body_hi, sr=sr)
+def band_energy(y: np.ndarray) -> np.ndarray:
+    """(frames, 4) power per band of _BANDS_HZ, one frame every _HOP."""
+    if len(y) < _FFT:
+        return np.zeros((0, len(_BANDS_HZ)), dtype=np.float32)
+    freqs = np.fft.rfftfreq(_FFT, 1.0 / _SR)
+    picks = [(freqs >= lo) & (freqs < hi) for lo, hi in _BANDS_HZ]
+    window = np.hanning(_FFT).astype(np.float32)
+    frames = np.lib.stride_tricks.sliding_window_view(y, _FFT)[::_HOP]
+    out = np.empty((len(frames), len(picks)), dtype=np.float32)
+    for i in range(0, len(frames), 2048):
+        power = np.abs(np.fft.rfft(frames[i:i + 2048] * window, axis=1)) ** 2
+        for band, pick in enumerate(picks):
+            out[i:i + 2048, band] = power[:, pick].sum(axis=1)
     return out
 
 
-# ── Signal helpers ──────────────────────────────────────────────
-
-def _envelopes(y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Per-window full-band RMS and high-frequency power ratio."""
-    n_windows = max(1, (len(y) - _WIN) // _HOP + 1)
-    rms = np.empty(n_windows, dtype=np.float32)
-    hfr = np.empty(n_windows, dtype=np.float32)
-    freqs = np.fft.rfftfreq(_WIN, d=1.0 / _SR)
-    hf_mask = freqs >= _HF_SPLIT_HZ
-    for i in range(n_windows):
-        seg = y[i * _HOP: i * _HOP + _WIN]
-        rms[i] = float(np.sqrt(np.mean(seg ** 2)))
-        spec = np.abs(np.fft.rfft(seg)) ** 2
-        total = float(spec.sum())
-        hfr[i] = float(spec[hf_mask].sum() / total) if total > 0 else 0.0
-    return rms, hfr
+def pack_levels(levels: np.ndarray) -> np.ndarray:
+    """Bar levels in half decibels, small enough to keep for every track."""
+    return np.round(levels * 2).astype(np.int8)
 
 
-def _norm01(x: np.ndarray) -> np.ndarray:
-    """Map a curve onto 0..1 using its OWN 10th-90th percentile span,
-    so each signal is judged against the range it actually shows on
-    this track. A perfectly flat curve carries no information and
-    collapses to zeros."""
-    lo = float(np.percentile(x, _RANGE_LOW_PCT))
-    hi = float(np.percentile(x, 100 - _RANGE_LOW_PCT))
-    if hi - lo <= 1e-9:
-        return np.zeros_like(x)
-    return np.clip((x - lo) / (hi - lo), 0.0, 1.0)
+def unpack_levels(packed: np.ndarray) -> np.ndarray:
+    return packed.astype(np.float64) / 2
 
 
-def _contrast(x: np.ndarray) -> float:
-    """How much this curve actually varies, 0..1 — the share of its
-    high level that the low-to-high span covers."""
-    lo = float(np.percentile(x, _RANGE_LOW_PCT))
-    hi = float(np.percentile(x, 100 - _RANGE_LOW_PCT))
-    return 0.0 if hi <= 1e-9 else max(0.0, (hi - lo) / hi)
+def describe(levels: np.ndarray, bar_times: np.ndarray,
+             duration: float) -> dict:
+    """Turn bar levels into labelled sections."""
+    empty = {"intro_end": 0.0, "outro_start": round(duration, 2),
+             "drops": [], "sections": []}
+    n = len(levels)
+    if n < 2 * _MIN_BREAK_BARS:
+        return empty
+
+    kick = levels[:, _KICK] > _KICK_OFF_DB
+    kick = _drop_short_runs(kick, False, _MIN_BREAK_BARS)
+    kick = _drop_short_runs(kick, True, _MIN_PLAY_BARS)
+    if not kick.any():
+        return empty
+
+    spans = _label(levels, kick)
+    drops = [a for a, _, label in spans if label == "drop"]
+    edges = np.append(np.asarray(bar_times)[:n], duration)
+    tone = levels.mean(axis=1)
+    sections = [{
+        "start": round(float(edges[a]), 2) if a else 0.0,
+        "end": round(float(edges[b]), 2),
+        "label": label,
+        "bars": int(b - a),
+        "energy": round(float(np.clip(
+            1.0 + tone[a:b].mean() / 20.0, 0.0, 1.0)), 2),
+    } for a, b, label in spans]
+    first, last = sections[0], sections[-1]
+    return {"intro_end": first["end"] if first["label"] == "intro" else 0.0,
+            "outro_start": (last["start"] if last["label"] == "outro"
+                            else round(duration, 2)),
+            "drops": [round(float(edges[d]), 2) for d in drops],
+            "sections": sections}
 
 
-def _fullness(rms_s: np.ndarray, hfr_s: np.ndarray,
-              rms_ref: float = 0.0, hf_ref: float = 0.0) -> np.ndarray:
-    """'The track has started' curve, 0..1.
-
-    Two independent tells, and either one is enough:
-      * loudness rising  — the quiet-intro case (Anyma - Sentient: an
-        atmospheric intro then the kick at 15s; the spectrum alone
-        stays sparse until 30s and would report the intro far too
-        late);
-      * spectral richness rising — the loudness-war case, where the
-        kick hits from bar 1 at full level and only hats/leads/vocals
-        entering mark the real start.
-    The high end is measured as ABSOLUTE energy (rms x hf-ratio), not
-    as the ratio: the ratio is scale-free, so near-silence full of
-    hiss reads as 100 % highs and faked a 1.5s intro on a track whose
-    real intro is ~20s. Actual hats carry actual energy.
-
-    Each signal is normalised on its own dynamic range, then blended
-    by how much CONTRAST it shows on this track: a flat signal says
-    nothing and is weighted out, so the informative one decides."""
-    hf_energy = rms_s * hfr_s
-    r_c = _contrast(rms_s)
-    h_c = _contrast(hf_energy)
-    if r_c + h_c <= 1e-9:
-        return np.zeros_like(rms_s)
-    w_r = r_c / (r_c + h_c)
-    return w_r * _norm01(rms_s) + (1.0 - w_r) * _norm01(hf_energy)
+def bar_levels(bands: np.ndarray, fps: float,
+               bar_times: np.ndarray) -> np.ndarray:
+    """(bars, 4) level per band in dB, 0 dB = the track's own loud bars."""
+    # A frame is centred half an FFT window after its first sample.
+    frames = np.round(np.asarray(bar_times) * fps - _FFT / _HOP / 2)
+    frames = np.maximum(frames.astype(int), 0)
+    frames = frames[frames < len(bands)]
+    if len(frames) < 2:
+        return np.zeros((0, len(_BANDS_HZ)))
+    totals = np.vstack([np.zeros(bands.shape[1]),
+                        np.cumsum(bands, axis=0, dtype=np.float64)])
+    ends = np.append(frames[1:], min(len(bands), 2 * frames[-1] - frames[-2]))
+    power = ((totals[ends] - totals[frames])
+             / np.maximum(1, ends - frames)[:, None])
+    loud = np.maximum(np.percentile(power, 80, axis=0), 1e-12)
+    return np.maximum(10 * np.log10(power / loud + 1e-12), _FLOOR_DB)
 
 
-def _fullness_mask(rms_s: np.ndarray, hfr_s: np.ndarray,
-                   rms_ref: float = 0.0, hf_ref: float = 0.0
-                   ) -> np.ndarray:
-    """Windows where the arrangement is up and running."""
-    return _fullness(rms_s, hfr_s) >= _RANGE_RISE
+def _runs(mask: np.ndarray) -> list[tuple[int, int, bool]]:
+    """[(start, end, value)] of equal consecutive values."""
+    cuts = [0, *(np.flatnonzero(np.diff(mask.astype(int))) + 1), len(mask)]
+    return [(int(a), int(b), bool(mask[a])) for a, b in zip(cuts, cuts[1:])]
 
 
-def _smooth(x: np.ndarray) -> np.ndarray:
-    if len(x) < _SMOOTH_HOPS:
-        return x
-    kernel = np.ones(_SMOOTH_HOPS, dtype=np.float32) / _SMOOTH_HOPS
-    return np.convolve(x, kernel, mode="same")
+def _drop_short_runs(mask: np.ndarray, value: bool, minimum: int) -> np.ndarray:
+    """Flip runs of `value` shorter than `minimum`, except at the edges."""
+    out = mask.copy()
+    for a, b, v in _runs(mask):
+        if v == value and b - a < minimum and a > 0 and b < len(mask):
+            out[a:b] = not value
+    return out
 
 
-def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
-    """[(start, length)] of consecutive True runs."""
-    runs, start = [], None
-    for i, v in enumerate(mask):
-        if v and start is None:
-            start = i
-        elif not v and start is not None:
-            runs.append((start, i - start))
-            start = None
-    if start is not None:
-        runs.append((start, len(mask) - start))
-    return runs
+def _fullness(levels: np.ndarray) -> float:
+    return float(levels[:, _LOW_MID:].mean())
 
 
-def _first_persistent(mask: np.ndarray) -> int:
-    """Start index of the first run ≥ PERSIST hops (relaxed once)."""
-    runs = _runs(mask)
-    for need in (_PERSIST_HOPS, _PERSIST_RELAX):
-        for start, length in runs:
-            if length >= need:
-                return start
-    return 0
+def _is_full(levels: np.ndarray, kick: np.ndarray, window: slice,
+             edge: int) -> bool:
+    """The whole window plays at full arrangement, its `edge` bar included."""
+    return bool(kick[window].all()
+                and _fullness(levels[window]) >= _FULL_DB
+                and _fullness(levels[edge:edge + 1]) >= _FULL_DB)
 
 
-def _last_persistent(mask: np.ndarray, *, start: int) -> int:
-    """End index (inclusive) of the last run ≥ PERSIST hops after
-    ``start`` (relaxed once). Falls back to the last index."""
-    runs = [(s, ln) for s, ln in _runs(mask) if s + ln > start]
-    for need in (_PERSIST_HOPS, _PERSIST_RELAX):
-        for s, ln in reversed(runs):
-            if ln >= need:
-                return s + ln - 1
-    return len(mask) - 1
-
-
-def _find_drops(rms_s: np.ndarray, hfr_s: np.ndarray,
-                rms_med: float, hf_med: float,
-                body_lo: int, body_hi: int, *, sr: int) -> list[float]:
-    """Breakdown→drop detector: a sustained trough of combined energy
-    followed by a sharp rise. Returns drop times in seconds, ranked by
-    jump size, min 8 s apart, max 4."""
-    if body_hi - body_lo < _DROP_TROUGH_HOPS + 4 or rms_med <= 0:
-        return []
-    comb = _fullness(rms_s, hfr_s, rms_med, hf_med)
-    candidates: list[tuple[float, int]] = []
-    for i in range(body_lo + _DROP_TROUGH_HOPS, body_hi - 2):
-        trough = comb[i - _DROP_TROUGH_HOPS: i]
-        if float(trough.mean()) >= _DROP_TROUGH_LVL:
+def _find_drops(levels: np.ndarray, kick: np.ndarray) -> list[int]:
+    """Bars where the kick slams in: with the full arrangement the first
+    time, simply after a break once the track is running."""
+    drops: list[int] = []
+    running, silent_from = False, 0
+    for a, b, playing in _runs(kick):
+        if not playing:
+            silent_from = a
             continue
-        jump = float(comb[i + 1: i + 3].max() - trough.mean())
-        if jump < _DROP_JUMP_LVL:
+        after = levels[a:a + _MIN_PLAY_BARS]
+        rise = 0.0
+        if a - silent_from >= _MIN_BREAK_BARS:
+            # Median: stray kicks at the end of a break don't hide it.
+            rise = (after[:, _KICK].mean()
+                    - np.median(levels[silent_from:a, _KICK]))
+        # A bare kick entering over nothing opens a DJ intro: not a drop.
+        if (rise >= _DROP_RISE_DB
+                and (running or _fullness(after) >= _FULL_DB)):
+            drops.append(a)
+        running = running or any(
+            _fullness(levels[i:i + _MIN_PLAY_BARS]) >= _FULL_DB
+            for i in range(a, b - _MIN_PLAY_BARS + 1))
+        silent_from = b
+    return drops
+
+
+def _loudness(levels: np.ndarray) -> np.ndarray:
+    """One level per bar, 0 dB = the track at full strength."""
+    return np.maximum(levels, _LOUDNESS_FLOOR_DB) @ _LOUDNESS_WEIGHTS
+
+
+def _label(levels: np.ndarray,
+           kick: np.ndarray) -> list[tuple[int, int, str]]:
+    returns = _find_drops(levels, kick)
+    intro = _intro_end(levels, kick, returns)
+    outro = _outro_start(levels, kick, intro)
+    spans: list[tuple[int, int, str]] = []
+    if intro:
+        spans.append((0, intro, "intro"))
+    for start, end, playing in _runs(kick):
+        a, b = max(start, intro), min(end, outro)
+        if a >= b:
             continue
-        candidates.append((jump, i + 1))
-    candidates.sort(key=lambda t: -t[0])
-    min_gap = int(_DROP_GAP_S * sr / _HOP)
-    chosen: list[int] = []
-    for _, idx in candidates:
-        if all(abs(idx - c) >= min_gap for c in chosen):
-            chosen.append(idx)
-        if len(chosen) >= _DROP_MAX:
+        if playing:
+            spans += _passages(levels, a, b, a in returns)
+        else:
+            build = _build_start(levels, a, b) if b in returns else b
+            spans += [s for s in ((a, build, "break"), (build, b, "build"))
+                      if s[0] < s[1]]
+    if outro < len(kick):
+        spans.append((outro, len(kick), "outro"))
+    return _merge(spans)
+
+
+def _passages(levels: np.ndarray, a: int, b: int,
+              is_return: bool) -> list[tuple[int, int, str]]:
+    """Label a stretch where the kick never leaves. It starts with a drop
+    when the kick just came back; inside, falling back to a thinner groove
+    and then rising to full strength is a drop too."""
+    loud = _loudness(levels)
+    out, thinnest = [], np.inf
+    for p, q in _layers(levels, a, b):
+        opening = float(loud[p:min(q, p + _LAYER_BARS)].mean())
+        if not out:
+            label = "drop" if is_return else "groove"
+        elif opening >= _PEAK_DB and opening - thinnest >= _LIFT_DB:
+            label = "drop"
+        elif out[-1][2] == "drop" and (
+                float(loud[p:q].mean())
+                >= float(loud[out[-1][0]:p].mean()) - _LIFT_DB / 2):
+            label = "drop"                  # same energy: the drop goes on
+        else:
+            label = "groove"
+        thinnest = (np.inf if label == "drop"
+                    else min(thinnest, _quietest(loud[p:q])))
+        out.append((p, q, label))
+    return out
+
+
+def _quietest(loud: np.ndarray) -> float:
+    """Level of the calmest _MIN_BREAK_BARS bars in a row."""
+    if len(loud) < _MIN_BREAK_BARS:
+        return float(loud.mean())
+    window = np.ones(_MIN_BREAK_BARS) / _MIN_BREAK_BARS
+    return float(np.convolve(loud, window, mode="valid").min())
+
+
+def _merge(spans: list[tuple[int, int, str]]) -> list[tuple[int, int, str]]:
+    """Join neighbours sharing a label: a change of name is a change heard."""
+    out = spans[:1]
+    for a, b, label in spans[1:]:
+        if label == out[-1][2]:
+            out[-1] = (out[-1][0], b, label)
+        else:
+            out.append((a, b, label))
+    return out
+
+
+def _intro_end(levels: np.ndarray, kick: np.ndarray, drops: list[int]) -> int:
+    """First bar where the track is really running."""
+    n = len(kick)
+    for bar in range(drops[0] if drops else n // 2):
+        if _is_full(levels, kick, slice(bar, bar + _LAYER_BARS), bar):
+            return bar if bar > 1 else 0
+    if drops:
+        return drops[0]
+    playing = int(np.flatnonzero(kick)[0])
+    return playing if playing < n // 2 else 0
+
+
+def _outro_start(levels: np.ndarray, kick: np.ndarray, intro: int) -> int:
+    """Bar after the last full passage."""
+    n = len(kick)
+    for bar in range(n, max(intro + _MIN_PLAY_BARS, n // 2) - 1, -1):
+        if _is_full(levels, kick, slice(bar - _MIN_PLAY_BARS, bar), bar - 1):
+            return bar
+    return n
+
+
+def _build_start(levels: np.ndarray, a: int, b: int) -> int:
+    """Where the tension starts climbing at the end of a break."""
+    tension = levels[a:b, _LOW_MID:].mean(axis=1)
+    best, start = _BUILD_RISE_DB, b
+    for bars in (16, 8, 4):
+        if 2 * bars > b - a:       # a build is the end of a break, not all
+            continue
+        half = bars // 2
+        rise = tension[-half:].mean() - tension[-bars:-half].mean()
+        if rise >= best:
+            best, start = rise, b - bars
+    return start
+
+
+def _layers(levels: np.ndarray, a: int, b: int) -> list[tuple[int, int]]:
+    """Cut a long playing passage where mids or highs clearly change."""
+    tone = levels[:, _LOW_MID:]
+    change = {bar: np.abs(tone[bar:bar + _LAYER_BARS].mean(axis=0)
+                          - tone[bar - _LAYER_BARS:bar].mean(axis=0)).max()
+              for bar in range(a + _LAYER_BARS, b - _LAYER_BARS + 1)}
+    cuts: list[int] = []
+    for bar in sorted(change, key=change.get, reverse=True):
+        if change[bar] < _LAYER_DB:
             break
-    chosen.sort()
-    return [round((idx * _HOP) / sr, 2) for idx in chosen]
+        if all(abs(bar - c) >= _LAYER_BARS for c in cuts):
+            cuts.append(bar)
+    points = [a, *sorted(cuts), b]
+    return list(zip(points, points[1:]))

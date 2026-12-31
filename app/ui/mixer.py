@@ -41,6 +41,8 @@ class MixerPage(ctk.CTkFrame):
         self._transitions: list[tuple[dict, float]] = []
         self._tx_verdicts: dict[str, tuple[str, float | None]] = {}
         self._key_binds: list[str] = []
+        self._syncing = False
+        self._sync_shown: tuple | None = None
         self._build_ui()
 
     def _build_ui(self):
@@ -129,7 +131,7 @@ class MixerPage(ctk.CTkFrame):
              ("title", "Title", 240),
              ("bpm",   "BPM",    60),
              ("cam",   "Cam",    60),
-             ("l4",    "L4",     54)],
+             ("why",   "Pourquoi", 250)],
             on_select=lambda rows: self._load_b(rows[0]) if rows else None,
             on_double_click=lambda row: self._show_breakdown(row),
             height=12,
@@ -242,8 +244,9 @@ class MixerPage(ctk.CTkFrame):
         try:
             player.stop("A")
             player.stop("B")
-        except Exception:
-            pass
+            threading.Thread(target=player.release, daemon=True).start()
+        except Exception as e:
+            log_error("mixer: stopping the decks failed", e)
         self._unbind_vote_keys()
 
     def _bind_vote_keys(self):
@@ -300,40 +303,16 @@ class MixerPage(ctk.CTkFrame):
                      font=font(11, "bold"),
                      text_color=COLORS["accent2"]
                      ).pack(side="left")
-        # Discover the available time-stretch backend up front so we
-        # can show its name on the Sync button. rubberband = high-quality
-        # (Pioneer/NI), ffmpeg = decent fallback shipped with the app.
-        try:
-            backend_name = "rubberband" if player._has_rubberband() else "ffmpeg"
-        except Exception:
-            backend_name = "ffmpeg"
-        self._stretch_backend = backend_name
-
         self.sync_btn = ctk.CTkButton(
             b_head,
-            text=f"⇅ Sync to A · {backend_name}",
-            width=180, height=24,
-            font=font(10, "bold"),
-            fg_color=COLORS["accent"], hover_color=COLORS["accent_hover"],
-            text_color=COLORS["bg_dark"],
-            command=self._sync_b_to_a,
+            text="SYNC",
+            width=90, height=24,
+            font=font(11, "bold"),
+            fg_color=COLORS["bg_input"], hover_color=COLORS["accent_hover"],
+            text_color=COLORS["text"],
+            command=self._toggle_sync,
             state="disabled")
         self.sync_btn.pack(side="right")
-        # When on the fallback backend, surface a clickable hint that
-        # opens breakfastquay's release page in the system browser
-        # (one less manual googling step for the user).
-        if backend_name != "rubberband":
-            import webbrowser
-            ctk.CTkButton(
-                b_head,
-                text="ⓘ installe rubberband pour qualité +",
-                font=font(9), height=20, width=210,
-                fg_color="transparent",
-                hover_color=COLORS["bg_input"],
-                text_color=COLORS["text_dim"],
-                command=lambda: webbrowser.open(
-                    "https://breakfastquay.com/rubberband/")
-            ).pack(side="right", padx=4)
         self.sync_status = ctk.CTkLabel(
             b_head, text="", font=font(10),
             text_color=COLORS["text_dim"])
@@ -344,11 +323,13 @@ class MixerPage(ctk.CTkFrame):
 
         # Crossfader
         xfade_row = ctk.CTkFrame(self.decks_row, fg_color="transparent")
-        xfade_row.pack(fill="x", padx=12, pady=(0, 8))
+        xfade_row.pack(side="bottom", fill="x", padx=12, pady=(0, 8),
+                       before=deck_a_col)
         ctk.CTkLabel(xfade_row, text="A", font=font(12, "bold"),
                      text_color=COLORS["accent"]
                      ).pack(side="left", padx=(0, 6))
-        self.xfade_var = ctk.DoubleVar(value=0.0)
+        self.xfade_var = ctk.DoubleVar(value=0.5)
+        player.crossfade(0.5)
         self.xfade = ctk.CTkSlider(
             xfade_row, from_=0, to=1, variable=self.xfade_var,
             command=lambda v: player.crossfade(float(v)),
@@ -368,6 +349,11 @@ class MixerPage(ctk.CTkFrame):
             log_error("mixer.load failed", e)
             tracks = []
         self.after(0, lambda t=tracks: self._on_loaded(t))
+        try:
+            from app.engine import recommender
+            recommender.get(get_connection())    # ready before the first click
+        except Exception as e:
+            log_error("recommender preload failed", e)
 
     def _on_loaded(self, tracks: list[dict]):
         self._tracks = tracks
@@ -429,6 +415,8 @@ class MixerPage(ctk.CTkFrame):
             transitions = []
         verdicts: dict[str, tuple[str, float | None]] = {}
         for t, _s in transitions:
+            if "why" in t:
+                continue            # learned ranking: it explains itself
             try:
                 bd = transition_score_breakdown(track, t)
                 verdicts[t["path"]] = (bd["l4_verdict"], bd["l4_delta"])
@@ -436,6 +424,17 @@ class MixerPage(ctk.CTkFrame):
                 verdicts[t["path"]] = ("absent", None)
         self.after(0, lambda tx=transitions, v=verdicts:
                    self._render_transitions(tx, v))
+
+    def _show_reasons(self, match: dict, score: float):
+        """Why the model trained on the DJ's sets proposes this track."""
+        from app.ui.helpers import info
+        reasons = match["why"].replace(" · ", "\n•  ")
+        info("Pourquoi ce morceau",
+             f"{(self._selected.get('title') or '?')[:60]}\n"
+             f"→  {(match.get('title') or '?')[:60]}\n\n"
+             f"•  {reasons or 'proche de tes habitudes'}\n\n"
+             f"Score {score:.0f} : mieux que {score:.0f} % des enchaînements "
+             "que tu as vraiment joués dans Rekordbox.")
 
     def _show_breakdown(self, row: tuple):
         """Modal popup explaining how this transition scored what it
@@ -448,6 +447,9 @@ class MixerPage(ctk.CTkFrame):
              if (t["title"] or "?")[:60] == title_shown),
             None)
         if not match:
+            return
+        if "why" in match:
+            self._show_reasons(match, float(row[0]))
             return
         bd = transition_score_breakdown(self._selected, match)
 
@@ -656,74 +658,69 @@ class MixerPage(ctk.CTkFrame):
             self._fb_like_btn.configure(fg_color=COLORS["bg_card"])
             self._fb_dislike_btn.configure(fg_color=COLORS["bg_card"])
 
-    def _sync_b_to_a(self):
-        """Time-stretch Deck B's audio so its tempo matches Deck A's BPM.
-
-        Runs in a worker thread because rubberband / librosa take
-        ~1-3s on a 5-minute track. The sync_btn shows "Syncing…" until
-        the stretched audio is swapped in.
-        """
+    def _toggle_sync(self):
+        """Lock Deck B's tempo and beats onto Deck A, or release it."""
+        if player.synced_bpm("B"):
+            player.unsync("B")
+            self._show_sync_state()
+            return
         if not self._selected:
             self.sync_status.configure(
-                text="(charge d'abord une track sur Deck A)",
+                text="charge d'abord un morceau sur Deck A",
                 text_color=COLORS["warning"])
             return
-        target_bpm = float(self._selected.get("bpm") or 0)
-        if target_bpm <= 0:
-            self.sync_status.configure(
-                text="(BPM Deck A inconnu — relance l'analyse)",
-                text_color=COLORS["error"])
-            return
-
-        backend = "rubberband" if player._has_rubberband() else "librosa"
-        self.sync_btn.configure(state="disabled", text="Syncing…")
-        self.sync_status.configure(
-            text=f"stretching via {backend}…",
-            text_color=COLORS["accent"])
+        path_a, path_b = self._selected["path"], self._b_track["path"]
+        self._syncing = True
+        self.sync_btn.configure(state="disabled")
+        self.sync_status.configure(text="calage sur A…",
+                                   text_color=COLORS["accent"])
 
         def work():
             try:
-                ok = player.sync_to("B", target_bpm)
+                ok = (player.load("A", path_a) and player.load("B", path_b)
+                      and player.sync("B", "A"))
             except Exception as e:
-                log_error("sync_to failed", e)
+                log_error("sync failed", e)
                 ok = False
-            self.after(0, lambda o=ok: self._after_sync(o, backend))
+            self.after(0, lambda: self._after_sync(ok))
 
-        threading.Thread(target=work, daemon=True).start()
+        threading.Thread(target=work, daemon=True, name="sync").start()
 
-    def _after_sync(self, ok: bool, backend: str):
-        self.sync_btn.configure(state="normal", text="⇅ Sync to A")
-        if ok:
+    def _after_sync(self, ok: bool):
+        self._syncing = False
+        self.sync_btn.configure(state="normal")
+        self._show_sync_state()
+        if not ok:
             self.sync_status.configure(
-                text=f"synced ({backend})",
-                text_color=COLORS["success"])
-        else:
-            self.sync_status.configure(
-                text="échec — vérifie les BPM",
+                text="Sync impossible : pas de tempo détecté",
                 text_color=COLORS["error"])
 
+    def _show_sync_state(self):
+        """Green while locked, otherwise the tempo gap."""
+        bpm = player.synced_bpm("B")
+        self.sync_btn.configure(
+            fg_color=COLORS["success"] if bpm else COLORS["bg_input"],
+            text_color=COLORS["bg_dark"] if bpm else COLORS["text"])
+        if bpm:
+            self.sync_status.configure(text=f"✓ calé sur A · {bpm:.1f} BPM",
+                                       text_color=COLORS["success"])
+            return
+        a_bpm = float((self._selected or {}).get("bpm") or 0)
+        b_bpm = float((self._b_track or {}).get("bpm") or 0)
+        gap = b_bpm - a_bpm
+        self.sync_status.configure(
+            text=f"écart {gap:+.1f} BPM" if a_bpm and b_bpm else "",
+            text_color=COLORS["text_dim"])
+
     def _refresh_sync_indicator(self):
-        """Update the BPM-mismatch hint at most twice a second.
-        Shows "Δ +3 BPM" when out of sync, green checkmark when in sync."""
-        try:
-            a_bpm = float((self._selected or {}).get("bpm") or 0)
-            b_bpm = float(getattr(self, "_b_track", {}).get("bpm") or 0)
-        except Exception:
-            a_bpm = b_bpm = 0
-        if a_bpm > 0 and b_bpm > 0 and self._decks_built:
-            delta = b_bpm - a_bpm
-            if abs(delta) < 0.5:
-                txt = "✓ in sync"
-                col = COLORS["success"]
-            else:
-                sign = "+" if delta > 0 else ""
-                txt = f"Δ {sign}{delta:.1f} BPM"
-                col = COLORS["warning"]
-            try:
-                self.sync_status.configure(text=txt, text_color=col)
-            except Exception:
-                pass
-        # Re-arm the periodic refresh
+        """Loading another track on Deck A releases the lock: keep the
+        button honest."""
+        locked = bool(player.synced_bpm("B"))
+        pair = (locked, (self._selected or {}).get("path"),
+                (self._b_track or {}).get("path"))
+        if not self._syncing and pair != self._sync_shown:
+            self._sync_shown = pair
+            self._show_sync_state()
         self.after(500, self._refresh_sync_indicator)
 
     def _render_transitions(self, transitions: list[tuple[dict, float]],
@@ -735,7 +732,7 @@ class MixerPage(ctk.CTkFrame):
         tags = []
         for t, score in transitions:
             v, delta = self._tx_verdicts.get(t["path"], ("absent", None))
-            l4_cell = ""
+            l4_cell = t.get("why", "")
             if v == "dispute" and delta is not None:
                 l4_cell = f"{'▲' if delta > 0 else '▼'} {delta:+.0f}"
             rows.append((
@@ -745,9 +742,12 @@ class MixerPage(ctk.CTkFrame):
                 t["camelot"] or "?",
                 l4_cell,
             ))
-            if score >= 80:
+            # Learned scores compare with the DJ's real transitions, whose
+            # middle is 50; the hand-written ones are plain marks out of 100.
+            good, fair = (50, 20) if "why" in t else (80, 50)
+            if score >= good:
                 tags.append(("ok",))
-            elif score >= 50:
+            elif score >= fair:
                 tags.append(("warn",))
             else:
                 tags.append(("err",))

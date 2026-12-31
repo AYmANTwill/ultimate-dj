@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import tkinter as tk
 from tkinter import ttk
 from pathlib import Path
@@ -67,6 +68,9 @@ def _find_exe(name: str, fallback_path: str) -> str | None:
     if os.path.isfile(fallback_path):
         return fallback_path
     return None
+
+
+_YTDLP_CHECK_SECONDS = 24 * 3600
 
 
 def is_frozen() -> bool:
@@ -234,6 +238,37 @@ class SetupSplash:
             self.root.destroy()
         except Exception:
             pass
+
+
+def refresh_ytdlp() -> bool:
+    """Upgrade yt-dlp from PyPI, at most once a day.
+
+    YouTube changes every few weeks and a stale yt-dlp gets HTTP 403. pip
+    picks the newest release that supports the running Python. The packaged
+    app has no pip: there, yt-dlp is renewed by the app's own updates.
+    Returns True when an upgrade ran without error.
+    """
+    from app.config import DATA_DIR
+    from app.logger import log_info, log_warning
+    stamp = DATA_DIR / "ytdlp_check.txt"
+    if is_frozen() or (stamp.exists() and time.time() - stamp.stat().st_mtime
+                       < _YTDLP_CHECK_SECONDS):
+        return False
+    try:
+        stamp.write_text(time.strftime("%Y-%m-%d %H:%M"), encoding="utf8")
+        done = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-q", "--upgrade",
+             "--disable-pip-version-check", "yt-dlp[default]"],
+            capture_output=True, text=True, timeout=300,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.SubprocessError) as e:
+        log_warning(f"yt-dlp refresh failed: {e}")
+        return False
+    if done.returncode:
+        log_warning(f"yt-dlp refresh failed: {done.stderr.strip()[-300:]}")
+        return False
+    log_info("yt-dlp refresh: up to date")
+    return True
 
 
 def ensure_deps() -> bool:

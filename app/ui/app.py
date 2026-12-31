@@ -189,6 +189,13 @@ class App(ctk.CTk):
         # the window paints first, then in a worker thread so the user
         # can interact while files get analysed.
         self.after(800, self._kick_off_auto_scan)
+        self.after(3000, self._refresh_ytdlp)
+
+    def _refresh_ytdlp(self):
+        import threading
+        from app.deps import refresh_ytdlp
+        threading.Thread(target=refresh_ytdlp, daemon=True,
+                         name="ytdlp-refresh").start()
 
     def _kick_off_auto_scan(self):
         """Spawn the background sync worker. Logs to errors.log so the

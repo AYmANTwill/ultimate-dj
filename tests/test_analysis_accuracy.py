@@ -8,7 +8,7 @@ import pytest
 import soundfile as sf
 
 from app.config import CAMELOT_KEYS, CAMELOT_MAP, to_camelot
-from app.engine import analyzer, library, rekordbox_bridge
+from app.engine import analyzer, beatgrid, library, rekordbox_bridge
 
 SR = 22050
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,7 +52,7 @@ def test_bpm_is_not_quantised(bpm):
 def test_silence_has_no_bpm_and_no_key():
     silence = np.zeros(SR * 10, dtype=np.float32)
     assert analyzer.detect_bpm(silence, SR) == 0.0
-    assert analyzer.detect_beat_grid(silence, SR) == (0.0, [])
+    assert beatgrid.fit(silence, SR) == []
     assert analyzer.detect_key(silence, SR)[0] == "?"
 
 

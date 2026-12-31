@@ -6,6 +6,27 @@ uses [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added
+- Suggestions learned from the DJ's Rekordbox sets, with their reason
+- Named track structure (intro, groove, break, build, drop, outro)
+- Beat sync on tempo and beats, bar on bar
+- Discovery through Deezer; daily yt-dlp upgrade from source
+
+### Changed
+- BPM, key and beat grids come from Rekordbox when it knows the track
+- Python 3.11 or 3.12 is required
+- Decks load, play and pause without freezing the window
+
+### Fixed
+- Quantised BPM values, missing or wrong Camelot codes, false duplicates
+- Scans can no longer write to audio files
+- Play had to be clicked twice while a track was loading
+- Repair of WAV files behind an ID3 tag larger than 256 KB
+
+---
+
 ## [1.6.0] — 2026-07-17 · **First shareable release (GO)**
 
 The owner declared the app complete; the launch runbook

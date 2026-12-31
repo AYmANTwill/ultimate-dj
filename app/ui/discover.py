@@ -16,7 +16,7 @@ import customtkinter as ctk
 from app.config import COLORS
 from app.engine.discovery import (
     generate_playlist, record_like, record_dislike,
-    get_taste, set_description, search_spotify,
+    get_taste, set_description, search_tracks,
 )
 from app.engine.spotify import format_duration
 from app.ui import helpers
@@ -442,7 +442,7 @@ class DiscoverPage(ctk.CTkFrame):
             return
         if len(self._seeds) >= 5:
             helpers.warn("Limite de seeds",
-                         "Spotify accepte 5 seeds maximum. Retire-en un avant.")
+                         "5 morceaux de départ maximum. Retire-en un avant.")
             return
         self._seeds.append(track)
         self._render_chips()
@@ -473,7 +473,7 @@ class DiscoverPage(ctk.CTkFrame):
             ).start())
 
     def _seed_search_thread(self, query: str):
-        results = search_spotify(query, limit=8)
+        results = search_tracks(query, limit=8)
         self.after(0, lambda: self._show_seed_suggestions(results))
 
     def _show_seed_suggestions(self, results: list[dict]):
@@ -590,16 +590,16 @@ class DiscoverPage(ctk.CTkFrame):
         if dur:
             meta_parts.append(format_duration(dur))
         if source:
-            meta_parts.append(f"via {source}")
+            meta_parts.append(source)
         ctk.CTkLabel(info_frame, text="  |  ".join(meta_parts),
                      text_color=COLORS["text_dim"],
                      font=ctk.CTkFont(size=10), anchor="w").pack(anchor="w")
 
-        # Preview button — opens 30s Spotify clip or Spotify track page
+        # Preview button — opens a 30s clip or the track's page
         preview = track.get("preview_url") or ""
         sid = track.get("spotify_id") or ""
         if preview or sid:
-            target = preview or f"https://open.spotify.com/track/{sid}"
+            target = preview or track.get("link", "")
             ctk.CTkButton(
                 row, text="▶", width=32, height=28,
                 font=ctk.CTkFont(size=12, weight="bold"),

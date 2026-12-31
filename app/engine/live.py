@@ -9,10 +9,8 @@ polls that session every few seconds through rekordbox_bridge
 (READ-ONLY); a new row = "now playing" event.
 
 Suggestions are set-aware: candidates are the user's library minus
-everything already played this session, ranked by
-library.transition_score against the current track — which already
-blends key/BPM/energy, the calibrated CLAP audio axis and the
-co-occurrence bonus (now fed by the user's own imported sets).
+everything already played this session, ranked by engine.recommender,
+which learned from the DJ's own Rekordbox sets.
 
 The UI never touches threads: it calls session.snapshot() from the
 Tk mainloop and renders whatever state is there.
@@ -150,21 +148,14 @@ class LiveSession:
 
     def _suggest(self, cur_row: dict, played: list, lib: dict,
                  limit: int = _SUGGESTION_LIMIT) -> list[dict]:
-        from app.engine.library import transition_score
-        played_paths = {p["row"]["path"] for p in played if p["row"]}
-        scored = []
-        for row in lib.values():
-            if row["path"] in played_paths:
-                continue
-            try:
-                sc = transition_score(cur_row, row)
-            except Exception:
-                continue
-            scored.append((sc, row))
-        scored.sort(key=lambda x: -x[0])
-        return [{"title": r.get("title") or r["path"],
-                 "path": r["path"],
-                 "score": round(s, 1),
-                 "bpm": r.get("bpm") or 0,
-                 "camelot": r.get("camelot") or "?"}
-                for s, r in scored[:limit]]
+        from app.engine.library import find_transitions, get_connection
+        before = [p["row"] for p in played
+                  if p["row"] and p["row"]["path"] != cur_row["path"]]
+        return [{"title": t.get("title") or t["path"],
+                 "path": t["path"],
+                 "score": round(score, 1),
+                 "bpm": t.get("bpm") or 0,
+                 "camelot": t.get("camelot") or "?",
+                 "why": t.get("why", "")}
+                for t, score in find_transitions(
+                    get_connection(), cur_row, limit, before)]

@@ -270,3 +270,17 @@ def test_write_tags_wav_never_leaves_corrupt_container(
     if p.read_bytes() != original:
         with wave.open(str(p), "rb") as w:
             assert w.getnframes() > 0
+
+
+def test_repair_strips_id3_tag_larger_than_the_search_window(tmp_path):
+    """Artwork can make the prepended tag bigger than 256 KB."""
+    from app.engine import repair
+    body = b"RIFF" + (36).to_bytes(4, "little") + b"WAVE" + bytes(28)
+    size = 600_000
+    syncsafe = bytes((size >> s) & 0x7F for s in (21, 14, 7, 0))
+    artwork = b"RIFF" + bytes(size - 4)
+    path = tmp_path / "big.wav"
+    path.write_bytes(b"ID3\x04\x00\x00" + syncsafe + artwork + body)
+    assert repair.inspect(path)["offset"] == size + 10
+    assert repair.repair(path)["repaired"]
+    assert path.read_bytes() == body

@@ -12,6 +12,7 @@ Services
     is_available()        -> pyrekordbox importable AND a local
                              Rekordbox 6/7 database found
     import_analysis()     -> copy Rekordbox's BPM and key onto our library
+    beat_grid()           -> Rekordbox's beats and bars for one track
     import_history_sets() -> write every history session as a cached
                              tracklist (data/tracklists/*.json, same
                              shape as 1001tracklists scrapes) so the
@@ -84,6 +85,52 @@ def _library_path_index() -> dict[str, tuple[str, str]]:
     return idx
 
 
+_anlz_cache: tuple[float, dict[str, Path]] = (0.0, {})
+
+
+def _analysis_files() -> dict[str, Path]:
+    """{normalised audio path: Rekordbox analysis file}, re-read when
+    master.db changes."""
+    global _anlz_cache
+    from pyrekordbox.db6 import DjmdContent
+    db = _open_db()
+    try:
+        share = Path(db.share_directory)
+        wal = Path(db.db_directory) / "master.db-wal"
+        stamp = max((f.stat().st_mtime for f in
+                     (wal, wal.with_name("master.db")) if f.exists()),
+                    default=0.0)
+        if stamp != _anlz_cache[0]:
+            rows = db.session.query(
+                DjmdContent.FolderPath, DjmdContent.AnalysisDataPath).filter(
+                DjmdContent.rb_local_deleted == 0).all()
+            _anlz_cache = (stamp, {
+                _norm_path(audio): share / data.lstrip("/")
+                for audio, data in rows if audio and data})
+    finally:
+        db.close()
+    return _anlz_cache[1]
+
+
+def beat_grid(path: str) -> list:
+    """Rekordbox's beat grid for a track (engine.beatgrid format), [] when
+    Rekordbox does not know it. Read-only."""
+    if not is_available():
+        return []
+    try:
+        file = _analysis_files().get(_norm_path(path))
+        if file is None or not file.exists():
+            return []
+        from pyrekordbox.anlz import AnlzFile
+        from app.engine import beatgrid
+        numbers, _, times = AnlzFile.parse_file(file).get_tag("PQTZ").get()
+        return beatgrid.from_beats(times, numbers)
+    except Exception as e:
+        log_warning(f"rekordbox_bridge: grille illisible pour "
+                    f"{Path(path).name}: {e}")
+        return []
+
+
 def import_analysis(conn=None) -> dict:
     """Copy Rekordbox's own BPM and key onto matching library rows.
 
@@ -142,6 +189,47 @@ def apply_analysis(conn, rows) -> dict:
     log_info(f"rekordbox_bridge: {len(updates)} morceaux reconnus, "
              f"{changed} BPM/clés mis à jour")
     return {"matched": len(updates), "updated": changed}
+
+
+def play_history() -> list[dict]:
+    """Every Rekordbox session, oldest first:
+    [{date, tracks: [{path, title, artist}] in play order}]. Read-only."""
+    if not is_available():
+        return []
+    try:
+        from pyrekordbox.db6 import (DjmdArtist, DjmdContent, DjmdHistory,
+                                     DjmdSongHistory)
+        db = _open_db()
+        try:
+            rows = (db.session.query(
+                        DjmdHistory.ID, DjmdHistory.DateCreated,
+                        DjmdContent.FolderPath, DjmdContent.Title,
+                        DjmdArtist.Name)
+                    .select_from(DjmdSongHistory)
+                    .join(DjmdHistory,
+                          DjmdSongHistory.HistoryID == DjmdHistory.ID)
+                    .join(DjmdContent,
+                          DjmdSongHistory.ContentID == DjmdContent.ID)
+                    .outerjoin(DjmdArtist,
+                               DjmdContent.ArtistID == DjmdArtist.ID)
+                    .filter(DjmdSongHistory.rb_local_deleted == 0)
+                    .order_by(DjmdHistory.DateCreated, DjmdHistory.ID,
+                              DjmdSongHistory.TrackNo).all())
+        finally:
+            db.close()
+    except Exception as e:
+        log_warning(f"rekordbox_bridge: historique illisible: {e}")
+        return []
+    sessions: dict[str, dict] = {}
+    for session, date, path, title, artist in rows:
+        title = _clean_title(title or "")
+        if not artist and " - " in title:
+            artist, title = title.split(" - ", 1)
+        sessions.setdefault(session, {"date": str(date)[:19], "tracks": []}
+                            )["tracks"].append(
+            {"path": path or "", "title": title.strip(),
+             "artist": re.sub(r"^\d+\s*[-_.]?\s*", "", artist or "").strip()})
+    return list(sessions.values())
 
 
 def import_history_sets(min_tracks: int = _MIN_TRACKS_PER_SET) -> dict:

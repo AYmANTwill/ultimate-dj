@@ -70,9 +70,11 @@ def _wav_sparse_intro(path: Path, *, sr: int = 22050):
         return (0.4 * np.sin(2 * np.pi * 100 * t)).astype(np.float32)
 
     def broadband(n):
-        return (0.4 * np.random.randn(n)).astype(np.float32)
+        return low(n) + (0.2 * np.random.randn(n)).astype(np.float32)
 
-    audio = np.concatenate([low(12 * sr), broadband(36 * sr),
+    # A steady 120 BPM kick throughout: structure is read in bars.
+    beat = np.exp(-(np.arange(60 * sr) % (sr // 2)) / (0.05 * sr))
+    audio = beat * np.concatenate([low(12 * sr), broadband(36 * sr),
                             low(12 * sr)])
     samples = (np.clip(audio, -1, 1) * 32767).astype(np.int16)
     with open(path, "wb") as f:
@@ -573,8 +575,10 @@ def test_write_m3u_emoji_name_gets_safe_filename(tmp_path):
     assert p2 is not None and p2.name == "Mix.m3u8"
 
 
-def test_live_suggest_ranks_and_excludes_played():
+def test_live_suggest_ranks_and_excludes_played(monkeypatch):
+    from app.engine import library, recommender
     from app.engine.live import LiveSession
+    monkeypatch.setattr(recommender, "suggest", lambda *a: None)
 
     def mk(p, bpm, cam):
         return {"path": p, "title": p, "bpm": bpm, "camelot": cam,
@@ -586,6 +590,7 @@ def test_live_suggest_ranks_and_excludes_played():
            "b": mk("b.mp3", 150, "3B"),
            "c": mk("c.mp3", 120, "8A")}
     played = [{"row": lib["c"]}]
+    monkeypatch.setattr(library, "all_tracks", lambda _c: list(lib.values()))
     out = ls._suggest(cur, played, lib, limit=5)
     paths = [s["path"] for s in out]
     assert "c.mp3" not in paths

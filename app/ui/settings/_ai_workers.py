@@ -185,8 +185,9 @@ class AIWorkersMixin:
         tray, which can be off-screen on the Settings page.
         """
         import threading
-        from app.engine import library, tasks
+        from app.engine import library, rekordbox_bridge, tasks
         from app.engine.segmentation import detect_structure
+        from app.logger import log_warning
 
         # Immediate feedback so the user knows the click took
         self._struct_btn.configure(state="disabled",
@@ -223,15 +224,15 @@ class AIWorkersMixin:
                         self._refresh_struct_status()
                         return
                     try:
-                        s = detect_structure(t["path"])
                         library.set_structure(
-                            conn, t["path"],
-                            intro_end=s.get("intro_end") or 0.0,
-                            outro_start=s.get("outro_start") or 0.0,
-                            drops=s.get("drops") or [])
+                            conn, t["path"], detect_structure(
+                                t["path"],
+                                grid=rekordbox_bridge.beat_grid(t["path"]),
+                                bpm=float(t.get("bpm") or 0)))
                         done += 1
-                    except Exception:
+                    except Exception as e:
                         errs += 1
+                        log_warning(f"structure failed for {t['path']}: {e}")
                     if i % 5 == 0 or i == n:
                         elapsed = time.time() - t0
                         rate = i / elapsed if elapsed > 0 else 0

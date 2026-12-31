@@ -68,9 +68,24 @@ def _expected_magic(path: Path) -> bytes | None:
     return _MAGICS.get(path.suffix.lower())
 
 
+def _id3_end(f) -> int:
+    """Offset just past any ID3v2 tags at the start of the file, else 0."""
+    end = 0
+    while True:
+        f.seek(end)
+        head = f.read(10)
+        if (len(head) < 10 or head[:3] != b"ID3"
+                or any(b & 0x80 for b in head[6:10])):
+            return end
+        size = 0
+        for b in head[6:10]:
+            size = (size << 7) | b
+        end += 10 + size + (10 if head[5] & 0x10 else 0)
+
+
 def _find_magic_offset(path: Path, magic: bytes) -> int:
     """Return the byte offset of `magic` within the first _MAX_PREFIX
-    bytes of `path`, or -1 if not found.
+    bytes of `path` (counted after any leading ID3 tag), or -1.
 
     For ISOBMFF (m4a/mp4), the magic ``ftyp`` actually appears at offset
     4 of a valid file (the first 4 bytes are a 32-bit box size). So we
@@ -78,10 +93,17 @@ def _find_magic_offset(path: Path, magic: bytes) -> int:
     and rewrite from offset 0 of the box (offset = found - 4).
     """
     with open(path, "rb") as f:
-        chunk = f.read(_MAX_PREFIX)
-    pos = chunk.find(magic)
+        # A prepended ID3 tag states its own size. With artwork inside it can
+        # exceed _MAX_PREFIX, so start looking where the tag says it ends.
+        # A tag with a bogus size falls back to a search from the top.
+        for start in dict.fromkeys((_id3_end(f), 0)):
+            f.seek(start)
+            pos = f.read(_MAX_PREFIX).find(magic)
+            if pos >= 0:
+                break
     if pos < 0:
         return -1
+    pos += start
     if magic == b"ftyp":
         # ISOBMFF: box header is [4-byte size][4-byte type 'ftyp']
         # Real file start is 4 bytes BEFORE the magic.

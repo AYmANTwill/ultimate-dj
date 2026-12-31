@@ -174,6 +174,13 @@ def _collect_files(folder: Path, codec: str, fallback: str | None) -> list[str]:
 
 # ── Public API ───────────────────────────────────────────────────
 
+def _tag_postprocessors(codec: str) -> list[dict]:
+    """Metadata, plus the artwork where the container can hold it. WAV
+    cannot: yt-dlp errors out and leaves stray image files behind."""
+    artwork = [] if codec == "wav" else [{"key": "EmbedThumbnail"}]
+    return [*artwork, {"key": "FFmpegMetadata"}]
+
+
 def download_url(
     url: str,
     output_folder: str,
@@ -204,11 +211,9 @@ def download_url(
         "format": "bestaudio[ext=m4a]/bestaudio[ext=mp4]/bestaudio/best",
         "outtmpl": str(out / tmpl),
         "autonumber_start": start_num,
-        "postprocessors": _postprocessors(codec, quality) + [
-            {"key": "EmbedThumbnail"},
-            {"key": "FFmpegMetadata"},
-        ],
-        "writethumbnail": True,
+        "postprocessors": (_postprocessors(codec, quality)
+                           + _tag_postprocessors(codec)),
+        "writethumbnail": codec != "wav",
         "ignoreerrors": True,
         "retries": 8,
         "logger": _ProgressLogger(on_progress),
@@ -245,10 +250,9 @@ def download_url(
     if not files and fallback_codec and not (stop_event and stop_event.is_set()):
         if on_progress:
             on_progress("fallback", f"Retrying as {fallback_codec.upper()}...")
-        opts["postprocessors"] = _postprocessors(fallback_codec, quality) + [
-            {"key": "EmbedThumbnail"},
-            {"key": "FFmpegMetadata"},
-        ]
+        opts["postprocessors"] = (_postprocessors(fallback_codec, quality)
+                                  + _tag_postprocessors(fallback_codec))
+        opts["writethumbnail"] = fallback_codec != "wav"
         try:
             with YoutubeDL(opts) as ydl:
                 ydl.download([url])

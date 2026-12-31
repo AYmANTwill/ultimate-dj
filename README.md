@@ -5,7 +5,7 @@
 > (not just BPM matching), and previews your mixes with frame-precise
 > dual-deck playback.
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://python.org)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)](https://python.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-lightgrey)]()
 [![Status: Active](https://img.shields.io/badge/status-active%20development-brightgreen)]()
@@ -20,28 +20,38 @@ matching on two numbers. It can't tell that a dark techno track and a
 melodic house track in the same key are completely wrong for the same
 moment of a set.
 
-**Ultimate DJ** scores transitions on **four signals**, with the last
-one being the real differentiator:
+**Ultimate DJ** learns from **the sets you really played**. It reads your
+Rekordbox history (read-only) and treats every transition as an example:
+this track was chosen over all the others in the library. A small ranking
+model works out how much tempo, key, crates and habits weigh in *your*
+choices, retrains itself after new sets, and says why it proposes a track.
 
-| Axis | Weight | What it captures |
-|---|---|---|
-| Camelot key (graduated) | 40% | Harmonic compatibility, energy-boost rule, modal switch |
-| BPM (tight + ½×/2× aware) | 30% | Beatmatching feasibility |
-| Energy flow | 10% | Build-up vs drop progression |
-| **Audio embedding similarity** | **20%** | **Actual sonic fingerprint — captures timbre, production density, mood, instrument family** |
+Measured on later sets the model had never seen (561 transitions, one DJ's
+library of 1 549 tracks):
 
-Plus genre family bonus, A/B rating ratchet, same-artist penalty.
-The result: the Mixer's "Best Transitions" panel actually surfaces
-tracks that **sound like they belong together**, not just tracks that
-share a number on the Camelot wheel.
+| Ranking | Next track really played is in the top 10 |
+|---|---|
+| Random | 1 % |
+| Closest BPM | 15 % |
+| Former hand-written score (key, BPM, energy, audio similarity) | 18 % (45 transitions) |
+| **Learned from the DJ's sets** | **48 %** |
+
+Without enough history, the app falls back to the hand-written score.
 
 ---
 
 ## ✨ Headline features
 
-- 🎵 **Audio analysis** — BPM, musical key, Camelot code, energy,
-  beat-grid (per-beat onsets), via `librosa` + a hand-rolled spectral
-  fingerprint
+- 🎵 **Audio analysis** — BPM to about 0.1, musical key, Camelot code,
+  energy and beat grid. When Rekordbox knows the track, its own BPM, key and
+  grid are used (read-only). A scan never writes to an audio file
+- 🧱 **Track structure** — every track is read bar by bar and described as
+  intro, groove, break, build, drop, outro, with as many drops as it really
+  has, shown as a named ribbon above the waveform
+- 🔒 **Real beat sync** — tempo *and* beats, bar on bar, held through cue
+  jumps; both decks share one audio clock so they cannot drift
+- 🔎 **Discovery** — new tracks around an artist, a style or your latest
+  sets, through Deezer's public API, minus what you already own
 - 🤖 **AI audio embeddings** — 256-d L2-normalised vectors per track,
   three pluggable backends: pure-numpy lite (always works) →
   AudioSet-trained PANNs (optional) → LAION CLAP (state of the art,
@@ -101,7 +111,7 @@ share a number on the Camelot wheel.
 ### Requirements
 
 - **Windows 10 / 11** (Win32 APIs used for WebView2 reparenting)
-- **Python 3.10 or 3.11**
+- **Python 3.11 or 3.12** (yt-dlp no longer supports 3.10)
 - **FFmpeg** + **Node.js** (auto-installed via `winget` on first launch)
 
 ### Install
@@ -155,7 +165,11 @@ ultimate-dj/
 │   │   ├── library.py        ← SQLite WAL, schema, search, scoring
 │   │   ├── analyzer.py       ← BPM/key/energy/beats (librosa)
 │   │   ├── embeddings.py     ← AI audio fingerprints (3 backends)
-│   │   ├── player.py         ← sounddevice dual-deck + time-stretch
+│   │   ├── player.py         ← one-stream dual deck + beat sync
+│   │   ├── beatgrid.py       ← beat grids (Rekordbox or fitted)
+│   │   ├── segmentation.py   ← intro / break / drop / outro
+│   │   ├── recommender.py    ← next track, learned from your sets
+│   │   ├── discovery.py      ← new music through Deezer
 │   │   ├── downloader.py     ← yt-dlp wrapper
 │   │   ├── spotify.py        ← Spotify API client
 │   │   ├── tracklists.py     ← 1001tracklists scraper
@@ -175,7 +189,7 @@ ultimate-dj/
 │       ├── browser.py        ← WebView2 reparenting (Win32 SetParent)
 │       └── …
 │
-├── tests/                    ← 43 tests (engine, repair v2, smoke)
+├── tests/                    ← engine, accuracy, sync, structure, UI smoke
 ├── data/                     ← runtime state (gitignored)
 │   ├── dj_library.db         ← SQLite WAL
 │   ├── db_backups/           ← daily VACUUM INTO snapshots
@@ -206,15 +220,15 @@ ultimate-dj/
 ## 🤖 The AI layer (roadmap)
 
 The transition-scoring AI is shipped end-to-end across all 5 levels.
-Every layer is wired into the production transition score in
-`library.transition_score`; the Mixer's per-transition breakdown popup
-shows the contribution from each.
+They feed `library.transition_score`, now the fallback for users without a
+Rekordbox history. With one, suggestions come from `engine/recommender.py`,
+where the L1 and L4 signals brought no measurable gain on real sets.
 
 | Level | What | Status |
 |---|---|---|
 | **L1** Pretrained audio embeddings (CLAP / PANNs / lite) | 256-d vector per track captures sonic identity. Cosine similarity feeds into `transition_score`. | ✅ shipped |
 | **L2** Co-occurrence from 1001tracklists | Position-decay weights mined from cached tracklists (`engine/cooccurrence.py`); plugged into `transition_score` as a 5th axis — tracks that pro DJs actually mix together get a bonus over tracks that just share a key. | ✅ shipped |
-| **L3** Structure segmentation | RMS-envelope heuristic (`engine/segmentation.py`) auto-detects `intro_end` / `outro_start` / drops on every `analyze_track`. Mixer scores outro-of-A vs intro-of-B instead of comparing whole tracks. | ✅ shipped |
+| **L3** Structure segmentation | `engine/segmentation.py` reads four frequency bands bar by bar, relative to the track's own loud passages, and names every section. Bar levels are stored, as a first description for future models. | ✅ shipped (v4) |
 | **L4** Custom Siamese transition model | Trainable Siamese net (`engine/transition_model.py`) — shared encoder, contrastive loss on (outro_A, intro_B) pairs from 1001tracklists ordering + folded-in user feedback, ~200 k params, CPU-trainable in ~30 s on a 1 k-track library. `score()` is wired into `library.transition_score` (±10 pt swing) AND surfaced in the Mixer's per-transition score breakdown. **Settings → AI · Modèle de transition** has a one-click train + reset. Day-1 cold start handled by `bootstrap_pairs()` — synthesizes training data by distilling the heuristic + cooc + feedback scorer when no real DJ data exists yet; the next retrain (after the user scrapes a set or votes) supersedes it with real signal. | ✅ shipped end-to-end |
 | **L5** Active learning | User feedback (👍 / 👎 on suggested transitions) — instant score modifier (+12 / –25) AND folded into the L4 training set as oversampled high-confidence examples. After every vote, `transition_model.maybe_auto_retrain()` checks the delta since the last train and (if the **Settings → AI · Modèle de transition** auto-retrain toggle is on, ≥ 10 new votes, torch available, and no train already running) fires a background retrain visible in the activity tray. | ✅ shipped end-to-end |
 
@@ -222,7 +236,7 @@ shows the contribution from each.
 
 ## 🧰 Tech stack
 
-- **Python 3.10+** · **Windows 10/11**
+- **Python 3.11+** · **Windows 10/11**
 - **UI** — CustomTkinter + ttk.Treeview + custom Win32 reparenting
   for the embedded WebView2
 - **DB** — SQLite WAL, thread-local connections, idempotent migrations
@@ -231,8 +245,8 @@ shows the contribution from each.
   incompatibility
 - **Audio playback** — `sounddevice` (PortAudio) for frame-precise
   dual-deck seek
-- **Time-stretch** — `pyrubberband` (best) → `librosa.effects` →
-  `ffmpeg atempo` (always available) fallback chain
+- **Time-stretch** — ffmpeg's `rubberband` filter, 8 bars at a time from
+  the playhead; `atempo` when the ffmpeg build lacks it
 - **Downloads** — `yt-dlp` with Cloudflare bypass via `cloudscraper`
 - **External APIs** — Spotify (creds via `keyring` / DPAPI), 1001tracklists
 - **Tags** — `mutagen` per-extension dispatch (`MP3` / `WAVE` / `FLAC` /
@@ -385,6 +399,23 @@ shows the contribution from each.
   for the upcoming **Live mode** (now-playing detection + real-time
   next-track suggestions while playing on Rekordbox).
 
+### Done since v1.6.1
+- **Correct data** — BPM no longer snaps to ~30 quantised values, every key
+  has its Camelot code, BPM / key / beat grids come from Rekordbox when it
+  knows the track. Home counters show real duplicates.
+- **Read-only scans** — no scan or analysis can write tags any more,
+  whatever the settings say.
+- **Suggestions learned from the DJ's own sets** — Mixer, Live and Setlist,
+  each with its reason.
+- **Structure v4** — 0 to N drops per track, including a drop that follows a
+  thinner groove rather than a full break.
+- **Beat sync rebuilt** — 0 to 3 ms added error on real tracks.
+- **Instant decks** — Play and Pause answer at once, waveforms are prepared
+  during analysis, one decode per track, low-latency WASAPI output.
+- **Discovery rebuilt on Deezer** — Spotify retired its recommendations.
+- **yt-dlp renews itself** daily when running from source.
+- **Repair** handles prepended ID3 tags bigger than 256 KB (artwork).
+
 ### Editions
 - **Full** — everything below.
 - **Lite** — a trimmed build for a non-technical friend: only the
@@ -395,11 +426,10 @@ shows the contribution from each.
   `build_share_lite.py`).
 
 ### Next up
-- **L3 v2 backfill** — spectral segmentation engine landed (RMS +
-  high-frequency ratio; A/B vs v1: missed intros 50→27 %, missed
-  outros 47→37 %, zero-drop 70→10 %). Pending an owner spot-check on a
-  few known tracks to tune thresholds before re-analysing the library
-  (DB columns only, never the audio).
+- New interface: a React Mixer inside pywebview, as a trial before
+  migrating the other pages.
+- Suggestions that dare to leave the current crate: today the model is much
+  weaker there (14 % in the top 10).
 - Live mode v1.1 — one-tap votes + auto-capture on set end + the
   L4/L5 delta in the live ranking; then LV2 (audio listening → exact
   parts used).
@@ -415,8 +445,7 @@ This is a personal R&D project, but PRs and issues are welcome. Useful
 contributions:
 
 - New audio embedding backends (any pretrained music encoder)
-- Beat-grid alignment for the BPM-sync feature
-- Tests! 43 today for ~18 000 LOC — the UI layer is still untested.
+- Tests for the UI layer.
 - Cross-platform support (macOS audio, Linux WebView fallback)
 - Translations (currently French-leaning UI strings)
 

@@ -18,7 +18,7 @@ import customtkinter as ctk
 
 from app.config import COLORS
 from app.engine.library import (
-    get_connection, all_tracks, build_setlist_auto, transition_score,
+    get_connection, all_tracks, build_setlist_auto, next_track, pair_score,
     save_setlist, load_setlist, list_setlists, delete_setlist,
 )
 from app.logger import log_error
@@ -449,7 +449,7 @@ class SetlistPage(ctk.CTkFrame):
         for j in range(1, len(self._setlist)):
             prev_track = new[-1][0]
             track, _old_score, locked = self._setlist[j]
-            score = transition_score(prev_track, track)
+            score = pair_score(prev_track, track)
             new.append((track, score, locked))
         self._setlist = new
 
@@ -464,7 +464,6 @@ class SetlistPage(ctk.CTkFrame):
     def _regenerate_thread(self):
         try:
             conn = get_connection()
-            pool = all_tracks(conn)
             # Used set starts with the locked tracks so we don't re-pick them
             used = {t["path"] for (t, _s, locked) in self._setlist if locked}
             new_list: list[tuple[dict, float, bool]] = []
@@ -478,28 +477,23 @@ class SetlistPage(ctk.CTkFrame):
                         new_list.append((track, 100.0, True))
                     else:
                         new_list.append(
-                            (track, transition_score(prev_track, track), True))
+                            (track, pair_score(prev_track, track), True))
                     prev_track = track
                     continue
 
                 # Find best unlocked candidate not in used
-                best, best_score = None, -1.0
-                for cand in pool:
-                    if cand["path"] in used:
-                        continue
-                    if prev_track is None:
-                        s = 100.0
-                    else:
-                        s = transition_score(prev_track, cand)
-                    if s > best_score:
-                        best, best_score = cand, s
-                if best is None:
+                if prev_track is None:
+                    pick = (track, 100.0)         # nothing to follow yet
+                else:
+                    pick = next_track(
+                        conn, [t for t, _s, _l in new_list], used)
+                if pick is None:
                     # No candidate left — keep the original
                     new_list.append((track, 0.0, False))
                 else:
-                    new_list.append((best, best_score, False))
-                    used.add(best["path"])
-                    prev_track = best
+                    new_list.append((*pick, False))
+                    used.add(pick[0]["path"])
+                    prev_track = pick[0]
         except Exception as e:
             log_error("setlist regenerate failed", e)
             new_list = self._setlist

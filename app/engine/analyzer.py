@@ -91,31 +91,6 @@ def detect_bpm(y: np.ndarray, sr: int) -> float:
     return float(round(bpm)) if abs(bpm - round(bpm)) <= 0.05 else round(bpm, 2)
 
 
-def detect_beat_grid(y: np.ndarray, sr: int,
-                      *, bpm: float = 0.0,
-                      max_beats: int = 4096) -> tuple[float, list[float]]:
-    """Detect BPM AND the position (in seconds) of every beat onset.
-
-    The DJ-relevant payload here is the beat list: with it the deck can
-    paint a beat-grid overlay on the waveform, and the mixer can offer
-    real BPM-sync (time-stretch one deck so the beats line up with the
-    other deck's grid).
-
-    Pass a known `bpm` to place the beats at that tempo.
-
-    Returns (bpm, beats_seconds). `beats_seconds` is capped at
-    `max_beats` entries to keep DB rows compact — for a 6-minute track
-    at 130 BPM that's ~780 beats, well within the cap.
-    """
-    bpm = bpm or detect_bpm(y, sr)
-    if not bpm:
-        return 0.0, []
-    _, beat_frames = librosa.beat.beat_track(y=y, sr=sr, bpm=bpm)
-    beat_times = librosa.frames_to_time(beat_frames, sr=sr)
-    beats = [round(float(t), 4) for t in beat_times[:max_beats]]
-    return bpm, beats
-
-
 def detect_energy(y: np.ndarray) -> float:
     """Compute RMS energy as a 0-10 scale."""
     rms = float(np.sqrt(np.mean(y ** 2)))
@@ -241,20 +216,18 @@ def analyze_track(path: str) -> dict:
         body, _ = librosa.load(path, sr=22050, mono=True, offset=offset,
                                duration=_BODY_SECONDS, res_type="polyphase")
     bpm = detect_bpm(body, sr)
-    _, beat_grid = detect_beat_grid(y, sr, bpm=bpm)
     key, key_confidence = detect_key(body, sr)
     energy = detect_energy(y)
     camelot = CAMELOT_MAP.get(key, "?")
 
-    # Structure boundaries (intro/outro/drops). Best-effort — if it
-    # fails, we just leave the fields None and the Mixer falls back to
-    # whole-track scoring. Reads the FULL file at low SR (8 kHz) since
-    # outro detection needs the tail librosa.load truncated above.
+    from app.engine import rekordbox_bridge
+    from app.engine.segmentation import detect_structure
+    grid = rekordbox_bridge.beat_grid(path)
     try:
-        from app.engine.segmentation import detect_structure
-        struct = detect_structure(path)
-    except Exception:
-        struct = {"intro_end": None, "outro_start": None, "drops": []}
+        struct = detect_structure(path, grid=grid, bpm=bpm)
+    except Exception as e:
+        log_warning(f"structure failed for {Path(path).name}: {e}")
+        struct = {"grid": grid}
 
     # Extract title from filename
     title = Path(path).stem
@@ -272,10 +245,12 @@ def analyze_track(path: str) -> dict:
         "duration": duration,
         "key_confidence": key_confidence,
         "bitrate": get_bitrate(path),
-        "beat_grid": beat_grid,
+        "beat_grid": struct["grid"],
         "intro_end":   struct.get("intro_end"),
         "outro_start": struct.get("outro_start"),
-        "drops":       struct.get("drops") or [],
+        "drops":       struct.get("drops"),
+        "sections":    struct.get("sections"),
+        "levels":      struct.get("levels"),
     }
 
 
