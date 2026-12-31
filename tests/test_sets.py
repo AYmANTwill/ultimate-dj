@@ -181,3 +181,37 @@ def test_a_good_answer_clears_past_refusals(monkeypatch):
     _serve(monkeypatch, [503, {"ok": 1}])
     pacer = collect.Pacer(10.0, sleep=lambda s: None)
     assert pacer.get("http://x", {}) == {"ok": 1} and pacer.refusals == 0
+
+
+def test_manners_fit_each_site():
+    mixesdb_, musicbrainz_ = (collect.Pacer(
+        **collect._MANNERS[name], sleep=lambda s: None)
+        for name in ("mixesdb", "musicbrainz"))
+    assert mixesdb_.gap >= 10 and mixesdb_.rest >= 120
+    assert musicbrainz_.gap >= 1             # their published limit
+    slept = []
+    musicbrainz_._sleep = slept.append
+    for _ in range(12):
+        musicbrainz_.refused("busy")
+    assert slept[0] == 5 and max(slept) == 120
+
+
+def test_musicbrainz_keeps_what_came_before_a_refusal(conn):
+    def get(url, params):
+        if "query" in params:
+            return {"count": 2, "releases": [
+                {"id": "a", "release-group": {"id": "ga"}},
+                {"id": "b", "release-group": {"id": "gb"}}]}
+        if url.endswith("/b") and busy:
+            raise collect.ServerBusy("busy")
+        asked.append(url[-1])
+        return {"id": url[-1], "title": "Mix", "media": []}
+
+    asked, busy = [], True
+    with pytest.raises(collect.ServerBusy):
+        musicbrainz.fetch_next(get, conn)
+    assert store.known(conn, "musicbrainz") == {"a"}
+    busy = False
+    assert musicbrainz.fetch_next(get, conn) == 1
+    assert asked == ["a", "b"]                   # nothing asked twice
+    assert musicbrainz.fetch_next(get, conn) is None

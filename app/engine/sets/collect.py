@@ -33,8 +33,9 @@ class Pacer:
     as the server took to answer. Refusals are waited out, then respected."""
 
     def __init__(self, gap: float, *, patience: int = 4,
-                 rest: float = 120.0, sleep=time.sleep) -> None:
-        self.gap, self.rest = gap, rest
+                 rest: float = 120.0, longest: float = 3600.0,
+                 sleep=time.sleep) -> None:
+        self.gap, self.rest, self.longest = gap, rest, longest
         self.patience, self.refusals = patience, 0
         self.requests = 0
         self._sleep = sleep
@@ -46,7 +47,8 @@ class Pacer:
         self.refusals += 1
         if self.refusals > self.patience:
             raise ServerBusy(why)
-        delay = max(wait, self.rest * 2 ** (self.refusals - 1))
+        delay = max(wait, min(self.longest,
+                              self.rest * 2 ** (self.refusals - 1)))
         log_warning(f"sets: {why}, waiting {delay:.0f} s")
         self._sleep(delay)
 
@@ -85,6 +87,15 @@ def _seconds(header: str | None) -> float:
     return float(header) if header and header.isdigit() else 0.0
 
 
+# MusicBrainz turns away random requests from everybody when it is loaded and
+# asks to come back a second later: shorter rests, and many more of them.
+_MANNERS = {
+    "mixesdb": {"gap": 10.0},
+    "musicbrainz": {"gap": 1.5, "rest": 5.0, "longest": 120.0,
+                    "patience": 200},
+    "youtube": {"gap": 6.0},
+}
+
 _IDENTIFY_BATCH = 2000      # short transactions: collectors write meanwhile
 
 
@@ -105,7 +116,7 @@ def run(source: str, *, minutes: float, queries: list[str] = (),
     end = time.monotonic() + minutes * 60
     over = lambda: stop() or time.monotonic() > end        # noqa: E731
     found = 0
-    pacer = Pacer({"mixesdb": 10.0, "musicbrainz": 1.5}.get(source, 6.0))
+    pacer = Pacer(**_MANNERS[source])
     try:
         if source == "youtube":
             for query in queries:

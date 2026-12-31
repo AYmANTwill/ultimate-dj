@@ -25,7 +25,7 @@ def fetch_next(get, conn: sqlite3.Connection) -> int | None:
     seen_groups = {r[0] for r in conn.execute(
         "SELECT json_extract(links, '$[0]') FROM sets WHERE source = ?",
         (SOURCE,))}
-    found = []
+    found = 0
     for release in listing["releases"]:
         group = release.get("release-group", {}).get("id", "")
         if release["id"] in already or group in seen_groups:
@@ -33,12 +33,13 @@ def fetch_next(get, conn: sqlite3.Connection) -> int | None:
         seen_groups.add(group)
         detail = get(_API + f"release/{release['id']}", {
             "inc": "recordings+artist-credits+tags", "fmt": "json"})
-        found.append(parse(detail, group))
-    store.save(conn, found)
+        # Saved one by one: a refusal later on the page loses nothing.
+        store.save(conn, [parse(detail, group)])
+        found += 1
     start += len(listing["releases"])
     store.set_cursor(conn, _TASK, str(start),
                      not listing["releases"] or start >= listing["count"])
-    return len(found)
+    return found
 
 
 def _credit(entity: dict) -> str:
