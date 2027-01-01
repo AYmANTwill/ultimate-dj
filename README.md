@@ -54,8 +54,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    A["Discover"] --> B["Download"] --> C["Analyse"] --> D["Library"] --> E["Mixer"] --> F["Setlist"] --> G["Live"] --> H["Record"]
-    H -. "teaches the app" .-> E
+    A["<b>1. Get</b><br/>Discover<br/>Download"] --> B["<b>2. Understand</b><br/>Analyse<br/>Library"] --> C["<b>3. Prepare</b><br/>Mixer, Setlist<br/>Export"] --> D["<b>4. Play</b><br/>Live, small window<br/>Record"]
+    D -. "teaches the app" .-> C
 ```
 
 Each panel is explained button by button in the [tour of the app](docs/learn/8-tour-of-the-app.md).

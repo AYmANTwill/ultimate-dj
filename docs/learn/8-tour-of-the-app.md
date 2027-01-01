@@ -7,9 +7,8 @@ with some English: this page translates the labels as it goes.
 
 ```mermaid
 flowchart LR
-    A["<b>Discover</b><br/>find music"] --> B["<b>Download</b><br/>get it"] --> C["<b>Analyse</b><br/>listen to it"] --> D["<b>Library</b><br/>sort it"]
-    D --> E["<b>Mixer</b><br/>try transitions"] --> F["<b>Setlist</b><br/>prepare an order"] --> G["<b>Export</b><br/>to Rekordbox"] --> H["<b>Live</b><br/>play, with advice"]
-    H --> I["<b>Record</b><br/>keep the set"] -. "teaches the app" .-> E
+    A["<b>1. Get</b><br/>Discover<br/>Download"] --> B["<b>2. Understand</b><br/>Analyse<br/>Library"] --> C["<b>3. Prepare</b><br/>Mixer, Setlist<br/>Export"] --> D["<b>4. Play</b><br/>Live, small window<br/>Record"]
+    D -. "teaches the app" .-> C
 ```
 
 | Panel | In one line |
