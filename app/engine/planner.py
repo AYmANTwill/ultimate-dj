@@ -163,8 +163,8 @@ def _steps(technique: str, link: Bridge, bars: int,
     if abs(stretch) >= 0.001:
         steps.append(f"régler B à {100 * stretch:+.1f} % de tempo")
     if link.loop_a:
-        steps += [f"boucle de {link.loop_a} temps sur A, au début de la "
-                  "phrase",
+        steps += [f"sur A, au début de la phrase : Loop In, puis Loop Out "
+                  f"{link.loop_a} temps plus tard",
                   "lancer B, son premier temps sur celui de la boucle",
                   *(() if link.beats_b % 4 == 0 else
                     (f"les premiers temps se retrouvent toutes les "

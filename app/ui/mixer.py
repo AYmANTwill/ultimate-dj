@@ -21,7 +21,7 @@ import threading
 import customtkinter as ctk
 
 from app.config import COLORS, load_config, save_config
-from app.engine import mood, player
+from app.engine import mood, planner, player
 from app.engine.library import (
     get_connection, all_tracks, find_transitions, set_cue_points,
     transition_score_breakdown,
@@ -43,6 +43,17 @@ _CRITERIA_LABELS = {
     "mood": ("Ambiance", "Un son proche du morceau en cours et du set. Utile "
                          "surtout quand Dossier est désactivé"),
 }
+
+
+# What the DJ wants, as the planner calls it.
+_GOALS = {"Tenir": "hold", "Monter": "lift", "Reposer": "rest",
+          "Préparer un coup": "tease", "Choquer": "shock",
+          "Changer de style": "style", "Changer de tempo": "tempo",
+          "Finir": "end"}
+
+
+def _clock(seconds: float) -> str:
+    return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
 def _feel(track: dict) -> str:
@@ -371,6 +382,7 @@ class MixerPage(ctk.CTkFrame):
         ctk.CTkLabel(xfade_row, text="A", font=font(12, "bold"),
                      text_color=COLORS["accent"]
                      ).pack(side="left", padx=(0, 6))
+        self._build_plan_row(halves)
         self.xfade_var = ctk.DoubleVar(value=0.5)
         player.crossfade(0.5)
         self.xfade = ctk.CTkSlider(
@@ -508,6 +520,7 @@ class MixerPage(ctk.CTkFrame):
             button.configure(state="disabled")
         self._suggest_from(track)
         self._refresh_feedback_state()
+        self._show_plan()
 
     def _suggest_from(self, match: dict):
         """Make `match` the current track and look for what follows it."""
@@ -706,6 +719,7 @@ class MixerPage(ctk.CTkFrame):
         for button in (self.sync_btn, self.promote_btn):
             button.configure(state="normal")
         self._refresh_feedback_state()
+        self._show_plan()
 
     def _vote(self, value: int) -> None:
         """Persist a 👍 / 👎 / clear on the currently-loaded (A, B) pair
@@ -777,6 +791,49 @@ class MixerPage(ctk.CTkFrame):
                 text_color=COLORS["text_dim"])
             self._fb_like_btn.configure(fg_color=COLORS["bg_card"])
             self._fb_dislike_btn.configure(fg_color=COLORS["bg_card"])
+
+    def _build_plan_row(self, above):
+        """What the planner advises for the two loaded tracks."""
+        row = ctk.CTkFrame(self.decks_row, fg_color="transparent")
+        row.pack(side="bottom", fill="x", padx=12, pady=(0, 6), before=above)
+        self._goal_menu = ctk.CTkOptionMenu(
+            row, values=list(_GOALS), width=150, height=26,
+            font=font(11, "bold"), fg_color=COLORS["bg_input"],
+            button_color=COLORS["accent"], text_color=COLORS["text"],
+            dropdown_fg_color=COLORS["bg_card"],
+            command=lambda _goal: self._show_plan())
+        self._goal_menu.set(next(iter(_GOALS)))
+        self._goal_menu.pack(side="left", padx=(0, 10))
+        self._plan_label = ctk.CTkLabel(
+            row, text="", font=font(11), anchor="w", justify="left",
+            text_color=COLORS["text"])
+        self._plan_label.pack(side="left", fill="x", expand=True)
+        # Long steps go to the next line; CTk wants the width unscaled.
+        row.bind("<Configure>", lambda e: self._plan_label.configure(
+            wraplength=max(300, int(e.width / self._get_widget_scaling())
+                           - 180)))
+        attach_tooltip(self._goal_menu, "Où veux-tu emmener la salle ?")
+
+    def _show_plan(self):
+        """One line for the best plan, its gestures underneath."""
+        self.after_idle(self._fit_decks)
+        if not self._selected or not self._b_track:
+            self._plan_label.configure(text="")
+            return
+        found = planner.plans(self._selected, self._b_track,
+                              _GOALS[self._goal_menu.get()],
+                              now=player.position("A"), limit=1)
+        if not found:
+            self._plan_label.configure(
+                text="Pas de plan sûr : tempos trop éloignés, ou plus assez "
+                     "de temps sur A")
+            return
+        plan = found[0]
+        self._plan_label.configure(text=(
+            f"{plan.technique.capitalize()} · sortir de A à "
+            f"{_clock(plan.leave_at)} · entrer dans B à "
+            f"{_clock(plan.enter_at)} ({plan.enters_on}) — {plan.why}\n"
+            + "  ›  ".join(plan.steps)))
 
     def _fit_decks(self):
         """Give the deck pane the height its content needs on this display.

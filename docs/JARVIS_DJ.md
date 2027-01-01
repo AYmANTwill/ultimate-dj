@@ -103,8 +103,8 @@ Dans ta bibliothèque, à 3 % près : **50 %** des morceaux ont au moins 5 parte
 à + un tiers, **92 %** à - un quart, 18 % à + moitié. La technique est donc presque
 toujours disponible pour redescendre, une fois sur deux pour accélérer.
 
-À vérifier sur le FLX4 : les boucles automatiques vont par puissances de 2, celle
-de 3 temps se pose sans doute à la main (Loop In / Loop Out, Quantize activé).
+Sur le FLX4, Twill pose la boucle de 3 temps à la main : **Loop In, puis Loop Out
+3 temps plus tard**. Quantize activé la garde juste.
 
 ## 5. Phrases et paroles
 
@@ -221,8 +221,8 @@ tait. Une seule touche pour « pas ça ».
 
 ## 12. Étapes
 
-1. **Planificateur** : moteur fait (`app/engine/planner.py`), testé ; reste à
-   l'afficher dans le Mixer et à le faire juger à l'oreille par Twill.
+1. **Planificateur** : moteur fait (`app/engine/planner.py`), testé ; affiché
+   dans le Mixer avec les 8 intentions ; reste à le faire juger à l'oreille.
 2. **Intentions** : les huit boutons, reliés à l'énergie et à l'ambiance.
 3. **Tes raisons** : analyser le set du 11/09 et préparer les 5 questions.
 4. **Goût général** : réentraîné chaque fois que la collecte grossit nettement.

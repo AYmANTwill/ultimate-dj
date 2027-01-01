@@ -80,7 +80,8 @@ def test_energy_serves_the_goal():
 def test_a_tempo_change_explains_the_loop():
     plan = planner.plans(_track(120), _track(160), "tempo")[0]
     assert plan.bridge.loop_a == 3
-    assert "3 temps" in plan.why and "3 temps" in plan.steps[0]
+    assert "3 temps" in plan.why
+    assert "Loop In" in plan.steps[0] and "3 temps" in plan.steps[0]
 
 
 def test_two_singers_are_never_layered():
