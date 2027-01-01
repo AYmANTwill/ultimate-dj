@@ -48,6 +48,17 @@ def test_three_beats_against_four_stay_together_for_sixteen_loops():
     assert np.abs(ones_a - ones_b).max() <= 1          # one sample
 
 
+def test_two_drops_only_meet_when_there_is_room_for_both():
+    short = [("intro", 16), ("drop", 32), ("break", 16), ("drop", 4)]
+    a, b = _track(140, labels=short), _track(140)
+    found = [p for goal in planner.GOALS
+             for p in planner.every_plan(a, b, goal, 0.0, None)]
+    assert any(p.bars == 0 for p in found)
+    for plan in found:
+        if plan.bars < 8:
+            assert plan.technique in ("écho puis coupe", "coupe franche")
+
+
 def test_every_plan_sits_on_phrases_and_says_why():
     a, b = _track(140), _track(142, energy=7.5)
     for goal in planner.GOALS:
@@ -97,7 +108,7 @@ def test_the_relay_drops_where_a_part_ends():
     a = _track(140, labels=[("intro", 16), ("groove", 64), ("groove", 64)])
     b = _track(140)                              # its drop comes after 16 bars
     plan = next(p for p in planner.plans(a, b, "hold", limit=9)
-                if p.technique == planner._RELAY)
+                if p.technique == planner.RELAY)
     bar = 240 / 140
     ends = {round(s["end"], 1) for s in json.loads(a["sections"])}
     assert round(plan.leave_at + plan.bars * bar, 1) in ends
@@ -168,7 +179,7 @@ def test_a_tempo_change_explains_the_loop():
 def test_two_singers_are_never_layered():
     a, b = _track(140, vocal=90), _track(140, vocal=90)
     assert all(p.technique not in ("mélange long", "échange de basses",
-                                   planner.HOLD_LOOP, planner._RELAY)
+                                   planner.HOLD_LOOP, planner.RELAY)
                for p in planner.plans(a, b, "hold", limit=9))
 
 

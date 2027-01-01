@@ -34,7 +34,7 @@ _HOLD_BARS = (8, 64)
 _HOLD_GOALS = ("hold", "lift", "tease")
 # Lining up phrases is not enough: B drops where a part of A ends, so that
 # neither drops over the other nor leaves a hole (docs/METHODES_MIXAGE.md).
-_RELAY = "passage de relais"
+RELAY = "passage de relais"
 # Twill starts nearly every track from a hot cue, set track by track:
 # no pad has a fixed meaning: 1 to 3 are used here because they fall early in
 # the tracks. What each cue is for will come from the commented sets.
@@ -209,13 +209,15 @@ def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
     waits = (goal in _HOLD_GOALS
              and _HOLD_BARS[0] <= to_drop <= _HOLD_BARS[1])
     if waits and a_left == to_drop:
-        return _RELAY, ("la partie de A s'arrête là où le drop de B commence : "
+        return RELAY, ("la partie de A s'arrête là où le drop de B commence : "
                         "pas de trou, pas de drops qui s'écrasent")
     if waits and leaving and a_left < to_drop:
         return HOLD_LOOP, ("A changerait avant le drop de B : la boucle le "
                             "tient en place, puis il disparaît sur le drop")
     if goal == "shock":
         return "coupe franche", "surprendre sur le premier temps d'une phrase"
+    if bars < _PHRASE_BARS:
+        return "écho puis coupe", "peu de place commune : cacher le changement"
     out = leaving["label"] if leaving else ""
     if enter["label"] == "drop" and out == "drop":
         return "drop sur drop", "deux moments forts qui tombent ensemble"
@@ -223,10 +225,8 @@ def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
         return "sortie sur break", "le kick de B relance pendant que A se vide"
     if bars >= 16 and keys_fit:
         return "mélange long", "garder l'élan, les deux clés s'accordent"
-    if bars >= 8:
-        return ("échange de basses",
-                "un seul grave à la fois, le changement s'entend net")
-    return "écho puis coupe", "peu de place commune : cacher le changement"
+    return ("échange de basses",
+            "un seul grave à la fois, le changement s'entend net")
 
 
 def _steps(technique: str, link: Bridge, bars: int, stretch: float,
@@ -252,7 +252,7 @@ def _steps(technique: str, link: Bridge, bars: int, stretch: float,
                     if goal in ("lift", "tease") else ()),
                   f"{bars} mesures plus tard, le drop de B tombe : sortir A "
                   "et rendre le grave à B"]
-    elif technique == _RELAY:
+    elif technique == RELAY:
         steps += [f"lancer B, grave coupé, {bars} mesures avant la fin de la "
                   "partie de A",
                   "sur le drop de B : couper le grave de A, rendre celui de B",
@@ -332,10 +332,10 @@ def every_plan(a: dict, b: dict, goal: str, now: float,
             if enter["off_phrase"] and technique != HOLD_LOOP:
                 continue       # only a looping A has no phrase to respect
             lands_on = enter["label"]
-            if technique in (HOLD_LOOP, _RELAY):
+            if technique in (HOLD_LOOP, RELAY):
                 bars, lands_on = to_drop, "drop"
             if technique in ("mélange long", "échange de basses",
-                             HOLD_LOOP, _RELAY) \
+                             HOLD_LOOP, RELAY) \
                     and left.vocal >= 75 and right.vocal >= 75:
                 continue                         # two singers at once
             wanted = _ENTER_ON[goal]
