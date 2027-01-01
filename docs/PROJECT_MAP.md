@@ -341,6 +341,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Tous les panneaux expliqués | À la demande de Twill : README centré sur toute l'app, visite bouton par bouton, installation pas à pas (`docs/learn/install.md`), 9 captures de plus. |
 | 2027-01-01 | Boucles lues à l'endroit | 70 % des hot cues de Twill sont des boucles enregistrées : le morceau suivant y attend son moment. `rekordbox_bridge.HotCue` porte leur longueur, `set_story` en tient compte. |
 | 2027-01-01 | Son d'un set préparé | `engine/mixdown.py` : fichier neuf, morceaux seulement lus, aucun fichier remplacé. Calage sous 20 ms sur des morceaux fabriqués. Planificateur : « drop sur drop » n'est plus annoncé sans temps commun. |
 | 2027-01-01 | Set préparé sur le papier | `engine/rehearsal.py`. L'essai a montré que la petite fenêtre allait parfois contre l'intention : sur 60 morceaux, Tenir 24 → 3 %, Monter 7 → 2 %, Reposer 11 → 7 %, Finir 5 → 4 %. Les tests n'écrivent plus dans le journal d'erreurs. |

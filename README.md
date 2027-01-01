@@ -8,7 +8,12 @@ one day to play a whole set in their style.**
 [![Windows 10 | 11](https://img.shields.io/badge/platform-Windows-lightgrey)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-![The Mixer: suggestions with their reasons, two tracks cut into parts, and a plan to go from one to the other](docs/images/app-mixer.png)
+Ultimate DJ is a Windows app that follows a DJ from one end to the other: **find** music,
+**download** it, **analyse** it, **sort** it, **prepare** transitions and sets, then get
+**advice while playing** and **record** the result. Underneath, it is a research project: can a
+machine learn the *reasons* behind a DJ's choices?
+
+![The library: every track with its speed, key and energy](docs/images/app-library.png)
 
 ## New here? Start with this
 
@@ -24,10 +29,11 @@ guide explains everything from zero, with drawings.
 | 5 | [How the app works](docs/learn/5-how-the-app-works.md) | The journey of a track, from your disk to a suggestion |
 | 6 | [The data](docs/learn/6-the-data.md) | Where the examples come from |
 | 7 | [What we measured](docs/learn/7-what-we-measured.md) | The results, including what failed |
-| 8 | [Tour of the app](docs/learn/8-tour-of-the-app.md) | Every page, with screenshots |
+| 8 | [Tour of the app](docs/learn/8-tour-of-the-app.md) | Every panel and every button, with screenshots |
 | 9 | [The code](docs/learn/9-the-code.md) | How to read it, run it, change it |
 
-Lost on a word? The [glossary](docs/learn/glossary.md) has short answers.
+Want to try it first? [Install it](docs/learn/install.md), then take the
+[tour](docs/learn/8-tour-of-the-app.md). Lost on a word? The [glossary](docs/learn/glossary.md) has short answers.
 
 ## The idea in one minute
 
@@ -44,19 +50,74 @@ flowchart LR
     A["Listen<br/>to every track"] --> B["Learn<br/>from real sets"] --> C["Suggest<br/>what, when, how"] --> D["Say why"] --> E["Ask the DJ<br/>about their reasons"] --> B
 ```
 
-## What it does today
+## What is in the app
 
-- **Listens to your music** without changing it: speed, key, parts (intro, break, drop...),
-  energy, mood.
-- **Suggests the next track** from your own past sets, with the reason.
-- **Plans the transition**: when to leave, where to enter, which technique.
-- **Follows what you want**: raise, rest, surprise, change style or speed.
-- **Stays beside Rekordbox** in a small window while you play.
-- **Records your sets**, moves and spoken comments included, then asks you a few questions.
-- **Takes care of your library**: search, duplicates, file repair, export to Rekordbox,
-  Serato and M3U8.
+```mermaid
+flowchart LR
+    A["Discover"] --> B["Download"] --> C["Analyse"] --> D["Library"] --> E["Mixer"] --> F["Setlist"] --> G["Live"] --> H["Record"]
+    H -. "teaches the app" .-> E
+```
+
+Each panel is explained button by button in the [tour of the app](docs/learn/8-tour-of-the-app.md).
+
+### Discover: find music you do not own
+
+Describe a style, add a few songs you love, and get a playlist. Keep some, refuse others, and
+generate again. Tracks you already have are left out.
+
+### Download: get it
+
+![Searching a misspelt title](docs/images/app-search.png)
+
+Search by title or artist, even misspelt, or paste a link from YouTube, SoundCloud, Spotify or
+Deezer. For a playlist you tick what you want, and next time only the new songs are fetched.
+The app checks title, version and length, and takes nothing rather than the wrong file.
+
+### Analyse: let the app listen
+
+![Three tracks analysed](docs/images/app-analyse.png)
+
+New tracks are listened to on their own: speed, key, energy, mood, and the parts of the track
+(intro, break, build-up, drop). **Your files are only read.**
+
+![One track cut into parts](docs/images/app-track.png)
+
+### Library: sort it
+
+Search by title, key, speed, genre or rating. Rate from the keyboard, correct a wrong speed by
+tapping the beat, spot files of poor quality, remove duplicates, and export to **Rekordbox**,
+**Serato** or **M3U8**.
+
+### Mixer: try transitions
+
+![Suggestions with their reasons, two decks and a plan](docs/images/app-mixer.png)
+
+Pick a track: the app suggests what could follow **and says why**. Tell it what you want (raise,
+rest, surprise, change style or speed...) and it plans the transition: when to leave, where to
+enter, which technique. Play both tracks, beats together, and judge with your ears.
+
+### Setlist: prepare an order
+
+![Twelve tracks in order](docs/images/app-setlist.png)
+
+From a first track, a whole set. Move tracks, lock your favourites, regenerate the rest, save.
+
+### Live and the small window: advice while you play
 
 ![The small window beside Rekordbox](docs/images/app-small-window.png)
+
+While you play in Rekordbox, a small window stays beside it: what is on, what could come next,
+when and how.
+
+### Record: keep the set
+
+Tracks, every move on the controller, and your spoken comments if you want. Afterwards the app
+asks a few questions. That is how it learns your reasons.
+
+### Settings: folders, accounts, repair
+
+Where your music is, optional keys, a tool to repair audio files that Rekordbox refuses, and a
+log of everything that happened.
 
 ## Does it work?
 
@@ -100,17 +161,21 @@ Everything already done is in the [changelog](CHANGELOG.md).
 
 ## Install
 
-You need Windows 10 or 11 and Python 3.11 or 3.12.
+Never installed a program like this? Follow [Install, step by step](docs/learn/install.md): it
+starts from an empty computer.
+
+In short, with Windows 10 or 11 and Python 3.11 or 3.12:
 
 ```bash
 git clone https://github.com/AYmANTwill/ultimate-dj.git
 cd ultimate-dj
-python -m pip install -r requirements.txt
-python run.py
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.\UltimateDJ.bat
 ```
 
-On first launch the app installs what is missing (FFmpeg and Node.js, through Windows'
-own `winget`). Then:
+The first launch installs what is missing (FFmpeg and Node.js, through Windows' own `winget`).
+Then:
 
 1. **Settings > Paths**: choose your music folder.
 2. **Library > Sync Library**: the app listens to your tracks.

@@ -15,9 +15,11 @@ Start at [1. What a DJ does](learn/1-what-a-dj-does.md) and follow the chapters,
 8. [Tour of the app](learn/8-tour-of-the-app.md)
 9. [The code](learn/9-the-code.md)
 
-## To use the app (French)
+## To use the app
 
-- [User manual](../GUIDE.md)
+- [Install, step by step](learn/install.md)
+- [Tour of the app](learn/8-tour-of-the-app.md): every panel, button by button
+- [User manual](../GUIDE.md), in French
 
 ## Working notes (French)
 

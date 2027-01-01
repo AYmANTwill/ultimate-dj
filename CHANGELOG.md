@@ -33,6 +33,7 @@ uses [Semantic Versioning](https://semver.org/).
 ### Documentation
 - A guide for complete beginners in nine short chapters, with diagrams and real
   screenshots, and a glossary (docs/learn)
+- Every panel described button by button, and a step-by-step install
 - New front page and user manual; finished plans moved to docs/archive
 
 ### Fixed
