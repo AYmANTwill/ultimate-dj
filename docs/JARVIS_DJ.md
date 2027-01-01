@@ -281,6 +281,11 @@ tait. Une seule touche pour « pas ça ».
    une partie du chant (8 s trouvées sur 228 dans « Hot In Here ») ; séparer la voix
    d'abord sera sans doute nécessaire.
 8. **Agent** : il enchaîne seul en répétition, jugé à l'oreille, avant tout public.
+   Première moitié faite : `engine/rehearsal.py` prépare un set entier sur le papier
+   (morceaux, moments, techniques, raisons) en interrogeant le copilote de proche en
+   proche ; une impasse est défaite. Essai sur 3 départs : 20 minutes en 11 ou 12
+   morceaux, 81 à 177 s chacun. L'arc (tenir, monter, reposer, monter, finir) est un
+   choix de départ, à juger par Twill. Reste : produire le son, avec son accord.
 
 ## 13. Risques
 

@@ -31,6 +31,7 @@ what `engine` answers.
 | **Choosing and planning** | |
 | The learned suggestions | [`recommender.py`](../../app/engine/recommender.py) |
 | When and how to mix | [`planner.py`](../../app/engine/planner.py) |
+| Preparing a whole set on paper | [`rehearsal.py`](../../app/engine/rehearsal.py) |
 | The small window's advice | [`copilot.py`](../../app/engine/copilot.py) |
 | **Live** | |
 | Reading Rekordbox | [`rekordbox_bridge.py`](../../app/engine/rekordbox_bridge.py), [`live.py`](../../app/engine/live.py) |

@@ -20,6 +20,8 @@ uses [Semantic Versioning](https://semver.org/).
   with the controller connected it counts the bars before the exit
 - Recorded sets can be read back: where each track was entered and left
 - Live can record the DJ's spoken comments beside the set
+- A whole set prepared on paper: tracks, moments, techniques and reasons
+  (`python -m app.engine.rehearsal "title" --minutes 20`)
 - Background measuring pauses for games, Rekordbox and a hot computer
 
 ### Changed
@@ -33,6 +35,8 @@ uses [Semantic Versioning](https://semver.org/).
 - New front page and user manual; finished plans moved to docs/archive
 
 ### Fixed
+- The small window no longer puts first a track that goes against the intention
+- Tests no longer write in the DJ's own error log
 - Sync Library stopped in silence at the fifth new track
 - Beat-jump pads were read as 1 to 128 beats forward instead of back/forward
 - Quantised BPM values, missing or wrong Camelot codes, false duplicates
