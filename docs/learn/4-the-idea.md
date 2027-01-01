@@ -29,7 +29,7 @@ flowchart LR
     S["<b>Situation</b><br/>what is playing,<br/>where we are in the set"] --> G
     I["<b>Intention</b><br/>raise, rest,<br/>surprise..."] --> G
     G["<b>Gesture</b><br/>which track, when,<br/>which technique"] --> E["<b>Effect</b><br/>what the music<br/>became afterwards"]
-    E -. "did it work?" .-> S
+    E --> N["<b>Did it work?</b><br/>the next situation<br/>starts here"]
 ```
 
 We found no published work that teaches a machine the reasons behind a DJ's gestures.
