@@ -135,7 +135,7 @@ carte graphique (GTX 1660 Ti). Les paroles restent sur ta machine.
 | Clé | fait (Rekordbox, sinon 57 % exacte) |
 | Sections, drops, micro-coupures | fait |
 | Énergie, ambiance, vecteur | fait |
-| Longueur de phrase, points d'entrée et de sortie classés | **à faire** |
+| Longueur de phrase, points d'entrée et de sortie classés | fait dans le planificateur, avec tes hot cues 1 à 3 comme entrées |
 | Énergie **par section** (un morceau n'est pas un seul niveau) | à faire |
 | Syncope, présence du kick, grave seul, percussion seule | à faire |
 | Mots datés, accroche, refrain | à faire |

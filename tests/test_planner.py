@@ -72,24 +72,24 @@ def test_the_exit_loop_lasts_until_the_drop():
     short = _track(140, labels=[("intro", 16), ("drop", 32), ("break", 8),
                                 ("drop", 8), ("groove", 32)])
     found = planner.plans(short, _track(140), "hold", now=60, limit=9)
-    plan = next(p for p in found if p.technique == planner._HOLD_LOOP)
+    plan = next(p for p in found if p.technique == planner.HOLD_LOOP)
     assert plan.enters_on == "intro" and plan.bars == 16
     assert any("4 BEAT/EXIT" in step for step in plan.steps)
     for goal in ("rest", "shock", "end"):
-        assert all(p.technique != planner._HOLD_LOOP for p in planner.plans(
+        assert all(p.technique != planner.HOLD_LOOP for p in planner.plans(
             short, _track(140), goal, now=60, limit=9))
 
 
 def test_no_exit_loop_when_a_lasts_long_enough():
     steady = _track(140, labels=[("intro", 16), ("groove", 64),
                                  ("groove", 64)])
-    assert all(p.technique != planner._HOLD_LOOP
+    assert all(p.technique != planner.HOLD_LOOP
                for p in planner.plans(steady, _track(140), "hold", limit=9))
 
 
 def test_no_exit_loop_without_a_drop_ahead():
     flat = _track(140, labels=[("intro", 16), ("groove", 64), ("outro", 16)])
-    assert all(p.technique != planner._HOLD_LOOP
+    assert all(p.technique != planner.HOLD_LOOP
                for p in planner.plans(_track(140), flat, "hold", limit=9))
 
 
@@ -110,8 +110,43 @@ def test_the_loop_tightens_only_to_raise_the_tension():
     for goal, tight in (("hold", False), ("lift", True)):
         plan = next(p for p in planner.plans(short, _track(140), goal, now=60,
                                              limit=9)
-                    if p.technique == planner._HOLD_LOOP)
+                    if p.technique == planner.HOLD_LOOP)
         assert any("moitié" in step for step in plan.steps) is tight
+
+
+def test_the_djs_own_hot_cue_starts_the_track():
+    a, b = _track(140), _track(140)
+    drop = json.loads(b["sections"])[1]["start"]
+    plan = planner.plans(a, b, "lift", cues={2: drop})[0]
+    assert plan.cue == 2 and plan.enter_at == drop
+    assert any("lancer B au hot cue 2" in step for step in plan.steps)
+
+
+def test_a_cue_inside_a_part_is_a_way_in_too():
+    bar = 240 / 140
+    found = planner.plans(_track(140), _track(140), "hold", limit=9,
+                          cues={1: 8 * bar, 3: 8.4 * bar, 7: 24 * bar})
+    inside = [p for p in found if p.cue]
+    assert inside and {p.cue for p in inside} == {1}     # on a bar, pads 1-3
+    assert inside[0].enter_at == pytest.approx(8 * bar)
+
+
+def test_a_cue_off_the_phrase_needs_a_looping_track():
+    bar = 240 / 140
+    short = _track(140, labels=[("intro", 16), ("drop", 32), ("break", 8),
+                                ("drop", 8), ("groove", 32)])
+    for a, now in ((_track(140), 0), (short, 60)):
+        for goal in planner.GOALS:
+            used = [p for p in planner.plans(a, _track(140), goal, now=now,
+                                             limit=9, cues={1: 5 * bar})
+                    if p.cue]
+            assert all(p.technique == planner.HOLD_LOOP for p in used)
+
+
+def test_without_a_cue_the_first_step_is_to_set_one():
+    plan = next(p for p in planner.plans(_track(140), _track(140), "lift")
+                if p.enter_at > 1)
+    assert plan.cue is None and plan.steps[0].startswith("poser un hot cue")
 
 
 def test_energy_serves_the_goal():
@@ -133,7 +168,7 @@ def test_a_tempo_change_explains_the_loop():
 def test_two_singers_are_never_layered():
     a, b = _track(140, vocal=90), _track(140, vocal=90)
     assert all(p.technique not in ("mélange long", "échange de basses",
-                                   planner._HOLD_LOOP, planner._RELAY)
+                                   planner.HOLD_LOOP, planner._RELAY)
                for p in planner.plans(a, b, "hold", limit=9))
 
 

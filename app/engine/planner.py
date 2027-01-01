@@ -24,12 +24,17 @@ _PHRASE_BARS = 8
 _LEAD_BARS = 4               # time the DJ needs to get ready
 # Twill's own way out: A turns on a four-beat loop until B drops. Seen on 19
 # of the 42 tracks of the set of 2026-09-11; see engine.set_story.
-_HOLD_LOOP = "boucle jusqu'au drop"
+HOLD_LOOP = "boucle jusqu'au drop"
 _HOLD_BARS = (8, 64)
 _HOLD_GOALS = ("hold", "lift", "tease")
 # Lining up phrases is not enough: B drops where a part of A ends, so that
 # neither drops over the other nor leaves a hole (docs/METHODES_MIXAGE.md).
 _RELAY = "passage de relais"
+# Twill starts nearly every track from a hot cue. Pads 1 to 3 mark ways in;
+# 7 and 8 sit in the middle of tracks, their meaning is still to be asked.
+_ENTRY_PADS = (1, 2, 3)
+_OWN_CUE = 6.0               # points: settles close calls, never more
+_SAME_PLACE_S = 0.15
 _LATER = 0.8                 # a drop that comes later serves a little less
 
 
@@ -51,6 +56,7 @@ class Plan(NamedTuple):
     score: float             # 0-100, how well it serves the goal
     why: str
     steps: tuple[str, ...]
+    cue: int | None = None   # the DJ's own hot cue that starts B there
 
 
 # (tempo of B / tempo of A, beats looped on A, beats of B, name)
@@ -138,9 +144,25 @@ class _Track:
                 found.append((moment, s))
         return found
 
-    def entries(self) -> list[dict]:
-        return [s for s in self.sections if self.on_beat(s["start"])
-                and s["label"] != "outro"]
+    def entries(self, cues: dict[int, float] | None = None) -> list[dict]:
+        """Starts of parts, and the DJ's own hot cues that fall on a bar."""
+        found = [{**s, "cue": None, "off_phrase": False} for s in self.sections
+                 if self.on_beat(s["start"]) and s["label"] != "outro"]
+        for pad, moment in sorted((cues or {}).items()):
+            if pad not in _ENTRY_PADS or not self.on_beat(moment):
+                continue
+            same = next((e for e in found
+                         if abs(e["start"] - moment) <= _SAME_PLACE_S), None)
+            if same:
+                same["cue"] = same["cue"] or pad
+                continue
+            part = self.section_at(moment + 0.05)
+            if part and part["label"] != "outro":
+                found.append({**part, "start": moment, "cue": pad,
+                              "bars": self.bars_left(moment),
+                              "off_phrase": bool(self.bars_left(moment)
+                                                 % _PHRASE_BARS)})
+        return found
 
 
 def _overlap(section_b: dict, left_a: float, bar: float) -> int:
@@ -184,7 +206,7 @@ def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
         return _RELAY, ("la partie de A s'arrête là où le drop de B commence : "
                         "pas de trou, pas de drops qui s'écrasent")
     if waits and leaving and a_left < to_drop:
-        return _HOLD_LOOP, ("A changerait avant le drop de B : la boucle le "
+        return HOLD_LOOP, ("A changerait avant le drop de B : la boucle le "
                             "tient en place, puis il disparaît sur le drop")
     if goal == "shock":
         return "coupe franche", "surprendre sur le premier temps d'une phrase"
@@ -215,7 +237,7 @@ def _steps(technique: str, link: Bridge, bars: int, stretch: float,
                      f"{link.beats_b} mesures de B",)),
                   "attendre 4 mesures de B, puis couper le grave de A",
                   "sortir A : le nouveau tempo est installé"]
-    elif technique == _HOLD_LOOP:
+    elif technique == HOLD_LOOP:
         steps += ["sur A, au début de la phrase : 4 BEAT/EXIT, boucle de "
                   "4 temps",
                   "lancer B, grave coupé",
@@ -241,6 +263,17 @@ def _steps(technique: str, link: Bridge, bars: int, stretch: float,
     return tuple(steps)
 
 
+def _with_cue(steps: tuple[str, ...], enter: dict) -> tuple[str, ...]:
+    """Name the pad that starts B, or say where to set one first."""
+    if enter["cue"]:
+        return tuple(s.replace("lancer B", f"lancer B au hot cue "
+                               f"{enter['cue']}", 1) for s in steps)
+    if enter["start"] < 1:
+        return steps
+    at = int(enter["start"])
+    return (f"poser un hot cue sur B à {at // 60}:{at % 60:02d}", *steps)
+
+
 def _keys_fit(a: dict, b: dict) -> bool:
     from app.config import to_camelot
     x, y = to_camelot(a.get("camelot") or ""), to_camelot(
@@ -252,8 +285,10 @@ def _keys_fit(a: dict, b: dict) -> bool:
 
 
 def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
-          limit: int = 3) -> list[Plan]:
-    """Ways to bring B in while A plays at `now` seconds."""
+          limit: int = 3, cues: dict[int, float] | None = None
+          ) -> list[Plan]:
+    """Ways to bring B in while A plays at `now` seconds. `cues`: the hot
+    cues of B, {pad: seconds}."""
     if goal not in GOALS:
         raise ValueError(f"unknown goal: {goal}")
     left, right = _Track(a), _Track(b)
@@ -266,7 +301,7 @@ def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
     mood_fit = max(0.0, 1 - abs(step - _wanted_step(goal)) / 4)
     found: list[Plan] = []
     ready = now + _LEAD_BARS * bar
-    for enter in right.entries():
+    for enter in right.entries(cues):
         to_drop = right.bars_to_drop(enter)
         for moment, starting in (left.exits(ready)
                                  + left.relays(ready, to_drop)):
@@ -275,11 +310,13 @@ def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
             technique, reason = _technique(goal, link, starting, enter, bars,
                                            fit, to_drop,
                                            left.bars_left(moment))
+            if enter["off_phrase"] and technique != HOLD_LOOP:
+                continue       # only a looping A has no phrase to respect
             lands_on = enter["label"]
-            if technique in (_HOLD_LOOP, _RELAY):
+            if technique in (HOLD_LOOP, _RELAY):
                 bars, lands_on = to_drop, "drop"
             if technique in ("mélange long", "échange de basses",
-                             _HOLD_LOOP, _RELAY) \
+                             HOLD_LOOP, _RELAY) \
                     and left.vocal >= 75 and right.vocal >= 75:
                 continue                         # two singers at once
             wanted = _ENTER_ON[goal]
@@ -292,10 +329,12 @@ def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
             comfort = 1 - max(0.0, abs(link.stretch) - _COMFORT) / 0.05
             score = 100 * (0.35 * place + 0.25 * mood_fit + 0.15 * soon
                            + 0.15 * max(0.0, comfort) + 0.10 * fit)
+            score = min(100.0, score + (_OWN_CUE if enter["cue"] else 0))
             found.append(Plan(
                 technique, moment, enter["start"], bars, link,
                 enter["label"], round(score, 1), reason,
-                _steps(technique, link, bars, link.stretch, goal)))
+                _with_cue(_steps(technique, link, bars, link.stretch, goal),
+                          enter), enter["cue"]))
     found.sort(key=lambda p: (-p.score, p.leave_at, p.enter_at))
     kept: list[Plan] = []
     for plan in found:                           # three different ideas

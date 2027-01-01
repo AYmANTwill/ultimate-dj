@@ -338,6 +338,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Hot cues dans le planificateur | Les pads 1 à 3 de Rekordbox deviennent des entrées possibles ; les étapes nomment le pad, ou disent où en poser un. Un cue hors phrase n'est proposé que si A tourne en boucle. |
 | 2027-01-01 | Transcription vérifiée | Détecteur de voix Silero et Whisper allégé : voix trouvée même à volume égal avec de la hard techno. Les phrases du DJ s'écrivent seules à côté du set (`<set>.paroles.txt`). Étude du goût sur 13 836 enchaînements : 62,8 %, plafond confirmé. |
 | 2027-01-01 | Plafond du goût général | Sur 9 106 enchaînements, l'ambiance reste le meilleur guide (61,2 %), mais ni plus de données ni une comparaison apprise ne font mieux. Priorité déplacée vers la partie jouée et les raisons du DJ. Live pose les questions après la sauvegarde et garde les réponses (`ui/debrief_dialog.py`). |
 | 2027-01-01 | Questions d'après-set | `engine/debrief.py` : 5 questions au plus, tirées des gestes entendus (sauts, hot cue répété, boucle de sortie longue, passage très court ou très long). Le garde-fou de température lit Windows directement et met en pause s'il ne répond plus. |

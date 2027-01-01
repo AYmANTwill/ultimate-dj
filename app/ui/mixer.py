@@ -21,7 +21,7 @@ import threading
 import customtkinter as ctk
 
 from app.config import COLORS, load_config, save_config
-from app.engine import mood, planner, player
+from app.engine import mood, planner, player, rekordbox_bridge
 from app.engine.library import (
     get_connection, all_tracks, find_transitions, set_cue_points,
     transition_score_breakdown,
@@ -262,6 +262,7 @@ class MixerPage(ctk.CTkFrame):
         self.deck_b = None
         self.xfade = None
         self._decks_built = False
+        self._hot_cues: dict[str, dict[int, float]] = {}
 
     _VOTE_KEY_SEQS = ("<KeyPress-f>", "<KeyPress-d>", "<KeyPress-x>")
 
@@ -269,10 +270,16 @@ class MixerPage(ctk.CTkFrame):
         # Defer DB load so the page paints first
         self.after_idle(lambda: threading.Thread(
             target=self._load_thread, daemon=True).start())
+        threading.Thread(target=self._read_hot_cues, daemon=True,
+                         name="hot-cues").start()
         # Build the dual decks lazily — they're heavy (~26 CTk widgets total)
         if not self._decks_built:
             self.after_idle(self._build_decks)
         self._bind_vote_keys()
+
+    def _read_hot_cues(self):
+        """Rekordbox takes seconds to open: once per visit, off the page."""
+        self._hot_cues = rekordbox_bridge.hot_cues()
 
     def on_hide(self):
         # Stop both decks when the user navigates away — otherwise audio
@@ -822,15 +829,19 @@ class MixerPage(ctk.CTkFrame):
             return
         found = planner.plans(self._selected, self._b_track,
                               _GOALS[self._goal_menu.get()],
-                              now=player.position("A"), limit=1)
+                              now=player.position("A"), limit=1,
+                              cues=self._hot_cues.get(rekordbox_bridge
+                                  ._norm_path(self._b_track["path"])))
         if not found:
             self._plan_label.configure(
                 text="Pas de plan sûr : tempos trop éloignés, ou plus assez "
                      "de temps sur A")
             return
         plan = found[0]
+        leave = ("boucler" if plan.technique == planner.HOLD_LOOP
+                 else "sortir de")
         self._plan_label.configure(text=(
-            f"{plan.technique.capitalize()} · sortir de A à "
+            f"{plan.technique.capitalize()} · {leave} A à "
             f"{_clock(plan.leave_at)} · entrer dans B à "
             f"{_clock(plan.enter_at)} ({plan.enters_on}) — {plan.why}\n"
             + "  ›  ".join(plan.steps)))
