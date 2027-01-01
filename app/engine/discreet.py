@@ -27,8 +27,14 @@ _MIXING = ("rekordbox.exe",)
 _HOT_C, _COOL_C = 90.0, 80.0
 
 
-def settle() -> None:
-    """Give way to every other program."""
+_mind_heat = True
+
+
+def settle(mind_heat: bool = True) -> None:
+    """Give way to every other program. Without `mind_heat`, only games and
+    Rekordbox pause the work: the processor still slows itself to stay safe."""
+    global _mind_heat
+    _mind_heat = mind_heat
     os.environ.setdefault("OMP_NUM_THREADS", str(_THREADS))
     try:
         import torch
@@ -144,7 +150,7 @@ def wait_until_free(over: Callable[[], bool],
     up."""
     limit = _HOT_C
     while not over():
-        heat = temperature()
+        heat = temperature() if _mind_heat else None
         hot = heat is not None and heat >= limit
         if not hot and not user_is_busy():
             return

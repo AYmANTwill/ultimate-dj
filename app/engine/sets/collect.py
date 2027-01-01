@@ -169,8 +169,10 @@ def main() -> None:
                         choices=["mixesdb", "musicbrainz", "youtube",
                                  "identify", "traits"])
     parser.add_argument("--minutes", type=float, default=60)
+    parser.add_argument("--even-hot", action="store_true",
+                        help="go on whatever the temperature")
     args = parser.parse_args()
-    discreet.settle()
+    discreet.settle(mind_heat=not args.even_hot)
     for source in args.sources:
         if source == "identify":
             print(identify(args.minutes), flush=True)

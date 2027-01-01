@@ -29,6 +29,15 @@ def test_works_when_warm_or_when_heat_is_unknown(monkeypatch, heat):
     discreet.wait_until_free(lambda: False, lambda s: pytest.fail("slept"))
 
 
+def test_heat_can_be_ignored_but_never_the_user(monkeypatch):
+    states, naps = iter([True, False]), []
+    monkeypatch.setattr(discreet, "_mind_heat", False)
+    monkeypatch.setattr(discreet, "temperature", lambda: 97.0)
+    monkeypatch.setattr(discreet, "user_is_busy", lambda: next(states))
+    discreet.wait_until_free(lambda: False, naps.append)
+    assert len(naps) == 1
+
+
 def test_waits_while_busy_then_goes_on(monkeypatch):
     states, naps = iter([True, True, False]), []
     monkeypatch.setattr(discreet, "user_is_busy", lambda: next(states))
