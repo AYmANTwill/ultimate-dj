@@ -6,6 +6,9 @@ import pytest
 from app.engine import discreet
 
 
+_read_heat = discreet.temperature
+
+
 @pytest.fixture(autouse=True)
 def cool(monkeypatch):
     monkeypatch.setattr(discreet, "temperature", lambda: 60.0)
@@ -56,3 +59,16 @@ def test_a_failed_check_never_blocks_the_work(monkeypatch):
         raise OSError("no shell")
     monkeypatch.setattr(discreet, "_full_screen", broken)
     assert discreet.user_is_busy() is False
+
+
+@pytest.mark.parametrize("has_answered, expected", [
+    (True, float("inf")), (False, None)])
+def test_a_thermometer_gone_silent_counts_as_hot(monkeypatch, has_answered,
+                                                 expected):
+    class Silent:
+        def read(self):
+            raise OSError("silent")
+    monkeypatch.setattr(discreet.os, "name", "nt")
+    monkeypatch.setattr(discreet, "_thermometer", Silent())
+    monkeypatch.setattr(discreet, "_has_answered", has_answered)
+    assert _read_heat() == expected

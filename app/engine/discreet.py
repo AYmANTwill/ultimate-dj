@@ -62,22 +62,69 @@ def _mixing() -> bool:
     return any(f'"{name}"' in listed for name in _MIXING)
 
 
+class _Thermometer:
+    """Windows' thermal zones, read in-process: starting a program to ask
+    takes longest exactly when the computer suffers."""
+
+    _DOUBLE, _MORE_DATA = 0x200, 0x800007D2
+
+    def __init__(self) -> None:
+        import ctypes
+        self._c = ctypes
+        self._pdh = ctypes.windll.pdh
+        self._query, self._counter = ctypes.c_void_p(), ctypes.c_void_p()
+        failed = self._pdh.PdhOpenQueryW(None, None, ctypes.byref(self._query))
+        # The English name works whatever the language of Windows.
+        if failed or self._pdh.PdhAddEnglishCounterW(
+                self._query, r"\Thermal Zone Information(*)\Temperature",
+                None, ctypes.byref(self._counter)):
+            raise OSError("no thermal zone")
+
+    def read(self) -> float:
+        c = self._c
+
+        class Item(c.Structure):
+            _fields_ = [("name", c.c_wchar_p), ("status", c.c_ulong),
+                        ("value", c.c_double)]
+        if self._pdh.PdhCollectQueryData(self._query):
+            raise OSError("thermal zones silent")
+        size, count = c.c_ulong(0), c.c_ulong(0)
+        ask = self._pdh.PdhGetFormattedCounterArrayW
+        answer = ask(self._counter, self._DOUBLE, c.byref(size),
+                     c.byref(count), None) & 0xFFFFFFFF
+        if answer != self._MORE_DATA:
+            raise OSError(f"thermal zones: {answer:#x}")
+        room = c.create_string_buffer(size.value)
+        if ask(self._counter, self._DOUBLE, c.byref(size), c.byref(count),
+               room):
+            raise OSError("thermal zones unreadable")
+        items = c.cast(room, c.POINTER(Item))
+        return max(items[n].value for n in range(count.value)) - 273.15
+
+
+_thermometer: _Thermometer | None = None
+_has_answered = False
+
+
 def temperature() -> float | None:
-    """Hottest thermal zone in Celsius, None when Windows does not say."""
+    """Hottest thermal zone in Celsius. None when this computer never tells;
+    once it has, a silence counts as hot: never work on blindly."""
+    global _thermometer, _has_answered
     if os.name != "nt":
         return None
     try:
-        told = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
-             "(Get-CimInstance Win32_PerfFormattedData_Counters_"
-             "ThermalZoneInformation | Measure-Object Temperature "
-             "-Maximum).Maximum"],
-            capture_output=True, text=True, timeout=30,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-        kelvin = float(told.strip())
-    except (OSError, ValueError, subprocess.SubprocessError):
+        if _thermometer is None:
+            _thermometer = _Thermometer()
+        heat = _thermometer.read()
+    except (OSError, ValueError, AttributeError) as e:
+        if _has_answered:
+            log_warning(f"discreet: {e}")
+            return float("inf")
         return None
-    return kelvin - 273.15 if kelvin > 273 else None
+    if heat <= 0:                        # some computers only ever say zero
+        return None
+    _has_answered = True
+    return heat
 
 
 def user_is_busy() -> bool:
