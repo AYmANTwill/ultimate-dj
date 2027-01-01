@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 from app.engine import deck_state, mood, set_story
+from app.engine.rekordbox_bridge import HotCue
 
 BPM = 120.0                     # one beat = 0.5 s
 SECTIONS = [{"start": 0, "end": 32, "label": "intro"},
@@ -52,6 +53,20 @@ def test_a_loop_holds_the_place_until_it_is_left():
                                               "loop exit"]
     assert 10 <= play.moves[-1].position <= 12          # four beats = 2 s
     assert play.leave_at == pytest.approx(play.moves[-1].position + 20)
+
+
+def test_a_cue_saved_as_a_loop_turns_until_the_button_lets_it_go():
+    """Cue 1 holds 4 beats (2 s). The button is the way out, not a start."""
+    cues = {1: HotCue(0.0, loop=2.0), 2: 32.0}
+    start = [_turn(0, "volume D1", 127), _turn(0, "crossfader", 64),
+             _press(1, "LOAD D1"), _press(10, "pad hotcue1 D1")]
+    track = [_track(69, cues=cues)]
+    waiting = set_story.now(start, track, 25.0)[0]
+    assert waiting.looping and waiting.position < 2.0
+    play = set_story.read([*start, _press(30, "RELOOP D1"),
+                           _turn(60, "volume D2", 0)], track)[0]
+    assert [m.action for m in play.moves] == ["hot cue 1", "loop exit"]
+    assert play.leave_at == pytest.approx(30, abs=2.0)
 
 
 def test_a_loop_never_moves_before_the_start():

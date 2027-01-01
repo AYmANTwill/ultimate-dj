@@ -191,8 +191,19 @@ def apply_analysis(conn, rows) -> dict:
     return {"matched": len(updates), "updated": changed}
 
 
-def hot_cues() -> dict[str, dict[int, float]]:
-    """{normalised path: {pad 1-8: seconds}} from Rekordbox. Read-only."""
+class HotCue(float):
+    """Seconds into the track. `loop`: seconds of the loop saved with the
+    cue, 0 for a plain cue. Pressing such a pad starts the loop."""
+    loop = 0.0
+
+    def __new__(cls, seconds: float, loop: float = 0.0) -> HotCue:
+        cue = super().__new__(cls, seconds)
+        cue.loop = loop
+        return cue
+
+
+def hot_cues() -> dict[str, dict[int, HotCue]]:
+    """{normalised path: {pad 1-8: cue}} from Rekordbox. Read-only."""
     if not is_available():
         return {}
     try:
@@ -200,7 +211,7 @@ def hot_cues() -> dict[str, dict[int, float]]:
         db = _open_db()
         try:
             rows = (db.session.query(DjmdContent.FolderPath, DjmdCue.Kind,
-                                     DjmdCue.InMsec)
+                                     DjmdCue.InMsec, DjmdCue.OutMsec)
                     .join(DjmdContent, DjmdCue.ContentID == DjmdContent.ID)
                     .filter(DjmdCue.rb_local_deleted == 0,
                             DjmdCue.Kind > 0).all())
@@ -209,11 +220,12 @@ def hot_cues() -> dict[str, dict[int, float]]:
     except Exception as e:
         log_warning(f"rekordbox_bridge: hot cues illisibles: {e}")
         return {}
-    cues: dict[str, dict[int, float]] = {}
-    for path, kind, ms in rows:
+    cues: dict[str, dict[int, HotCue]] = {}
+    for path, kind, ms, out_ms in rows:
         # Rekordbox numbers pads A-C 1-3 and D-H 5-9.
         pad = kind if kind <= 3 else kind - 1
-        cues.setdefault(_norm_path(path), {})[pad] = ms / 1000
+        loop = max(0, (out_ms or 0) - ms) / 1000
+        cues.setdefault(_norm_path(path), {})[pad] = HotCue(ms / 1000, loop)
     return cues
 
 

@@ -273,7 +273,11 @@ def _apply(name: str, deck: _Deck, other: _Deck) -> str | None:
         place = ((deck.track or {}).get("cues") or {}).get(int(name[-1]))
         deck.playing, deck.loop = True, None
         if place is not None:
-            deck.position, deck.doubt = place, False
+            deck.position, deck.doubt = float(place), False
+            # Most of Twill's cues are saved loops: the track turns there,
+            # ready, and the button that looks like a start is the way out.
+            if length := getattr(place, "loop", 0.0):
+                deck.loop, deck.looped_s = (float(place), length), 0.0
         return "hot cue " + name[-1]
     if name.startswith("pad beatjump"):
         beats = JUMP_BEATS[int(name[-1])]

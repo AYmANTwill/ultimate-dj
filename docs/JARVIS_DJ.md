@@ -195,12 +195,13 @@ donnent l'état des deux platines sans toucher à Rekordbox.
 `app/engine/set_story.py` suit l'aiguille : chaque hot cue donne une place exacte,
 puis tempo, sauts et boucles la font avancer. Un seul set : ce sont des pistes.
 
-- **Boucle de 4 temps = sortie : à confirmer.** 19 passages sur 42 semblent finir
-  boucle active. Mais le même bouton lance et arrête la boucle : un arrêt manqué
-  inverse la suite. Sur 13 longues boucles, 3 seulement sont prouvées (sans elles,
-  le morceau serait fini) ; une de 231 s n'est pas crédible. Twill dit sortir avec le
-  bouton : la lecture est donc la bonne, sauf appui manqué. Ses sets commentés
-  trancheront.
+- **Une longue boucle garde le morceau suivant prêt**, jusqu'au bon moment : « comme
+  une sauce préparée à l'avance » (Twill, 01/01). L'app lisait l'inverse : 802 de ses
+  1 144 hot cues sont des boucles enregistrées (4 à 32 temps, surtout au début), donc
+  le pad lance la boucle et le bouton en sort. Relecture corrigée : basses coupées à
+  la sortie 15 fois, rendues dans les 15 s 13 fois. Reste flou : 22 passages sur 43
+  semblent encore finir boucle active.
+  **À faire** : faire attendre B en boucle dans les plans, au lieu de figer A.
 - **Effets = mélange.** 93 % de ceux que la salle entend tombent quand les deux
   morceaux jouent.
 - **Sauts = morceau qui part.** 85 % dans sa dernière minute ; la salle en entend

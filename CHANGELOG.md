@@ -36,6 +36,7 @@ uses [Semantic Versioning](https://semver.org/).
 - New front page and user manual; finished plans moved to docs/archive
 
 ### Fixed
+- Hot cues saved as loops are read as loops: the exit button was taken for a start
 - No more "drop on drop" announced when the two tracks share no time
 - The small window no longer puts first a track that goes against the intention
 - Tests no longer write in the DJ's own error log
