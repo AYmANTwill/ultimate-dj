@@ -10,6 +10,7 @@ from app.config import COLORS
 from app.engine.live import LiveSession
 from app.logger import log_warning
 from app.engine import commentary
+from app.ui import debrief_dialog
 from app.ui.recorder import Recording, remember_voice, voice_settings
 
 _REFRESH_MS = 1000
@@ -167,6 +168,8 @@ class LivePage(ctk.CTkFrame):
         self.gest_title.grid_forget()
         self.gest_frame.grid_forget()
         self.body.grid_columnconfigure(2, weight=0)
+        if self.recording.saved:
+            debrief_dialog.open_after(self, self.recording.saved)
 
     # ── Rendering loop ──────────────────────────────────────────
 

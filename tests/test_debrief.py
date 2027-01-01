@@ -31,7 +31,7 @@ def test_a_loop_kept_until_the_exit_is_asked_about():
 
 
 def test_titles_are_read_as_people_say_them():
-    title = "[DIRW11] Gloria Estefan - Conga (Edit) [FREE DOWNLOAD]"
+    title = "12 - [DIRW11] Gloria Estefan - Conga (Edit) [FREE DOWNLOAD]"
     question, = debrief.questions([_play(end=10, title=title)])
     assert "« Gloria Estefan - Conga (Edit) »" in question.text
 

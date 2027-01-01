@@ -38,6 +38,7 @@ class Recording:
         self._voice: commentary.VoiceRecorder | None = None
         self._voice_offset = 0.0
         self._t0 = 0.0
+        self.saved: Path | None = None       # the last set kept
 
     def is_running(self) -> bool:
         return self._tracks_rec is not None
@@ -93,6 +94,7 @@ class Recording:
 
     def stop_and_save(self) -> tuple[str, str]:
         """Ask where to save. Returns (message, colour name)."""
+        self.saved = None
         tracks = self._tracks_rec.stop(save=False) if self._tracks_rec else {}
         events = self._midi.stop() if self._midi else []
         duration = round(time.time() - self._t0, 1)
@@ -131,6 +133,7 @@ class Recording:
                 encoding="utf-8")
         except OSError as e:
             return f"Échec de la sauvegarde : {e}", "error"
+        self.saved = folder / name
         _remember_folder(str(folder))
         return f"■ Sauvé : {summary} → {name}", "success"
 

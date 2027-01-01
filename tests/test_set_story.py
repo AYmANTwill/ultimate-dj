@@ -116,3 +116,17 @@ def test_a_damaged_reference_file_is_ignored(tmp_path, monkeypatch):
     monkeypatch.setattr(mood, "DATA_DIR", tmp_path)
     mood._directions_file().write_bytes(b"broken")
     assert mood._saved_directions() is None
+
+
+def test_a_recording_is_linked_to_the_library_whatever_the_numbering():
+    rows = [{"path": "/m/16 - Sammy Virji - If U Need It.wav", "bpm": 135.0,
+             "title": "If U Need It", "artist": "Sammy Virji",
+             "sections": SECTIONS}]
+    recording = {"tracks": [
+        {"t_offset_s": 69, "title": "16 - Sammy Virji - If U Need It"},
+        {"t_offset_s": 99, "title": "If U Need It", "artist": "Sammy Virji"},
+        {"t_offset_s": 150, "title": "Unknown", "bpm": 128.0}]}
+    found = set_story.tracks_of(recording, rows, {rows[0]["path"]: {1: 0.1}})
+    assert [t["path"] == rows[0]["path"] for t in found] == [True, True, False]
+    assert found[0]["cues"] == {1: 0.1} and found[2]["bpm"] == 128.0
+    assert found[2]["sections"] == [] and found[2]["cues"] == {}

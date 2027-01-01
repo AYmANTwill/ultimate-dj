@@ -246,7 +246,11 @@ tait. Une seule touche pour « pas ça ».
 2. **Intentions** : les huit boutons, reliés à l'énergie et à l'ambiance.
 3. **Tes raisons** : set du 11/09 lu (`app/engine/set_story.py`), premières
    habitudes mesurées ; questions posées, réponses attendues.
-4. **Goût général** : réentraîné chaque fois que la collecte grossit nettement.
+4. **Goût général** : plafond atteint avec les extraits de 30 s (01/01, 9 106
+   enchaînements de 2 525 sets) : ambiance seule 61,2 %, tout ensemble 62,3 %,
+   comparaison apprise 62,2 %. Mémoire utile : 6 à 12 morceaux (60,4 % avec un seul,
+   62,5 % avec 12, rien de plus au-delà). Plus d'extraits n'apporteront rien : il
+   faut savoir quelle partie est jouée, et pourquoi.
 5. **Oreille en direct** : écoute de la sortie du PC et MIDI.
 6. **Fenêtre** : version simple d'abord, React ensuite.
 7. **Paroles** : mots datés, index, ponts.

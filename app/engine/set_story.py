@@ -12,6 +12,8 @@ guessed. Read-only, no audio needed.
 from __future__ import annotations
 
 import bisect
+import os
+import re
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
@@ -81,6 +83,36 @@ class _Deck:
             return None
         return next((s["label"] for s in self.track.get("sections") or ()
                      if s["start"] <= self.position < s["end"]), None)
+
+
+def _plain(title: str) -> str:
+    """Letters and digits only, without the playlist number in front."""
+    title = re.sub(r"^\s*\d+\s*[-_.]\s*", "", title.lower())
+    return re.sub(r"\W", "", title)
+
+
+def tracks_of(recording: dict, rows: list[dict],
+              cues: dict[str, dict[int, float]]) -> list[dict]:
+    """What `read` needs, for a saved recording. `rows`: the library, with
+    sections as lists; `cues`: {path as the library writes it: {pad: s}}."""
+    known: dict[str, dict] = {}
+    for row in rows:
+        stem = os.path.splitext(os.path.basename(row["path"]))[0]
+        artist = row.get("artist") or ""
+        for name in (stem, row.get("title") or "",
+                     f"{artist}{row.get('title') or ''}"):
+            known.setdefault(_plain(name), row)
+    found = []
+    for played in recording["tracks"]:
+        title, artist = played["title"], played.get("artist") or ""
+        row = known.get(_plain(title)) or known.get(
+            _plain(f"{artist}{title}")) or {}
+        found.append({
+            "t": played["t_offset_s"], "path": row.get("path", ""),
+            "title": title, "bpm": played.get("bpm") or row.get("bpm") or 0,
+            "sections": row.get("sections") or [],
+            "cues": cues.get(row.get("path", ""), {})})
+    return found
 
 
 def pair_loads(loads: list[float], entries: list[float]) -> dict[int, int]:

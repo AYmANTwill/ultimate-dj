@@ -52,7 +52,8 @@ def _bursts(moves: list[Move], start: str) -> list[list[Move]]:
 
 
 def _short(title: str) -> str:
-    """Without the catalogue numbers and "free download" of the shops."""
+    """Without playlist or catalogue numbers, nor the shops' mentions."""
+    title = re.sub(r"^\s*\d+\s*-\s*", "", title)
     return _LABELS.sub(" ", title).strip() or title
 
 
@@ -85,6 +86,19 @@ def _about(play: Play) -> list[Question]:
         ask(play.heard_from, "long play", f"tu le gardes {_clock(lasted)} : il "
             "portait la salle, ou tu préparais la suite ?", lasted)
     return found
+
+
+def of_recording(recording: dict) -> list[Question]:
+    """Questions about a set just saved. Reads the library and Rekordbox's
+    hot cues; slow enough to be called from a thread."""
+    from app.engine import library, rekordbox_bridge, set_story
+    rows = [{**row, "sections": library.get_sections(row)}
+            for row in library.all_tracks(library.get_connection())]
+    stored = rekordbox_bridge.hot_cues()
+    cues = {row["path"]: stored.get(rekordbox_bridge._norm_path(row["path"]),
+                                    {}) for row in rows}
+    return questions(set_story.read(
+        recording["gestures"], set_story.tracks_of(recording, rows, cues)))
 
 
 def questions(plays: list[Play], limit: int = LIMIT) -> list[Question]:

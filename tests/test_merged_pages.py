@@ -17,6 +17,9 @@ def root():
     window.destroy()
 
 
+opened = []
+
+
 @pytest.fixture
 def live(root, monkeypatch, tmp_path):
     from app.ui import live as page, recorder
@@ -57,6 +60,9 @@ def live(root, monkeypatch, tmp_path):
     monkeypatch.setattr(recorder.mr, "find_controller", lambda: "FLX4")
     monkeypatch.setattr(recorder, "_SaveDialog", FakeDialog)
     monkeypatch.setattr(recorder, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(page.debrief_dialog, "open_after",
+                        lambda *args: opened.append(args))
+    opened.clear()
     settings = {}
     monkeypatch.setattr(recorder, "load_config", lambda: dict(settings))
     monkeypatch.setattr(recorder, "save_config", settings.update)
@@ -134,6 +140,29 @@ def test_a_missing_microphone_is_said_and_the_set_goes_on(live, monkeypatch):
     assert live.recording.is_running()
     assert "micro absent" in live.recording.voice_state()
     live._toggle_recording()
+
+
+def test_questions_follow_a_saved_set(live, tmp_path):
+    live._toggle_recording()
+    live._toggle_recording()
+    assert [args[1] for args in opened] == list(tmp_path.glob("*.json"))
+
+
+def test_answers_are_kept_in_the_set(root, tmp_path):
+    from app.engine.debrief import Question
+    from app.ui.debrief_dialog import DebriefDialog
+    saved = tmp_path / "Set.json"
+    saved.write_text(json.dumps({"tracks": [1], "gestures": []}), "utf8")
+    asked = [Question(t, "jumps", "A", f"Pourquoi à {t} ?", 1.0)
+             for t in (10.0, 20.0)]
+    dialog = DebriefDialog(root, saved, asked)
+    dialog.fields[1].insert(0, "pour tendre")
+    dialog._keep()
+    doc = json.loads(saved.read_text(encoding="utf8"))
+    assert doc["tracks"] == [1]
+    assert [(a["t"], a["answer"]) for a in doc["answers"]] == [
+        (20.0, "pour tendre")]
+    assert not list(tmp_path.glob("*.tmp"))
 
 
 def test_library_switches_to_analysis_and_back(root, monkeypatch):
