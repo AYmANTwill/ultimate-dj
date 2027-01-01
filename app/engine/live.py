@@ -18,6 +18,7 @@ Tk mainloop and renders whatever state is there.
 from __future__ import annotations
 
 import threading
+import time
 
 from app.logger import log_info, log_warning
 
@@ -38,6 +39,10 @@ class LiveSession:
             "history": "",
             "played": [],        # [{title, matched}]
             "current": None,     # title of last matched track
+            "on_air": None,      # title of the very last one, known or not
+            "current_row": None, # its library row, when it has one
+            "current_since": 0.0,
+            "played_rows": [],   # rows of what came before it
             "suggestions": [],   # [{title, path, score, bpm, camelot}]
             "error": "",
         }
@@ -143,6 +148,13 @@ class LiveSession:
             st["current"] = (current["title"] if current
                              else (played[-1]["title"] if played else None))
             st["suggestions"] = suggestions
+            row = played[-1]["row"] if played else None
+            if (row or {}).get("path") != (st["current_row"] or {}).get(
+                    "path") or not st["current_since"]:
+                st["current_since"] = time.time()
+            st["current_row"] = row
+            st["played_rows"] = [p["row"] for p in played[:-1] if p["row"]]
+            st["on_air"] = played[-1]["title"] if played else None
         log_info(f"live: {len(played)} joués — now playing: "
                  f"{self._state['current']}")
 

@@ -338,6 +338,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Petite fenêtre | `engine/copilot.py` + `ui/copilot_window.py` : fenêtre toujours visible à côté de Rekordbox, 8 intentions, 3 propositions expliquées, mise à jour toutes les 15 s. |
 | 2027-01-01 | Intentions dans les suggestions | `recommender.suggest(goal=…)` : les 8 intentions orientent la liste (énergie, style, tempo), « Tenir » garde le classement habituel. Étude du goût sur 22 821 enchaînements : 63,3 %, stable. |
 | 2027-01-01 | Hot cues dans le planificateur | Les pads 1 à 3 de Rekordbox deviennent des entrées possibles ; les étapes nomment le pad, ou disent où en poser un. Un cue hors phrase n'est proposé que si A tourne en boucle. |
 | 2027-01-01 | Transcription vérifiée | Détecteur de voix Silero et Whisper allégé : voix trouvée même à volume égal avec de la hard techno. Les phrases du DJ s'écrivent seules à côté du set (`<set>.paroles.txt`). Étude du goût sur 13 836 enchaînements : 62,8 %, plafond confirmé. |

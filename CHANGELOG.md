@@ -15,6 +15,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Discovery through Deezer; daily yt-dlp upgrade from source
 - Transition plans in the Mixer for eight intentions: where, how and why
 - The same intentions steer which tracks are suggested
+- A small window to keep beside Rekordbox, with three explained suggestions
 - Recorded sets can be read back: where each track was entered and left
 - Live can record the DJ's spoken comments beside the set
 - Background measuring pauses for games, Rekordbox and a hot computer

@@ -45,13 +45,6 @@ _CRITERIA_LABELS = {
 }
 
 
-# What the DJ wants, as the planner calls it.
-_GOALS = {"Tenir": "hold", "Monter": "lift", "Reposer": "rest",
-          "Préparer un coup": "tease", "Choquer": "shock",
-          "Changer de style": "style", "Changer de tempo": "tempo",
-          "Finir": "end"}
-
-
 def _clock(seconds: float) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
@@ -263,7 +256,7 @@ class MixerPage(ctk.CTkFrame):
         self.xfade = None
         self._decks_built = False
         self._hot_cues: dict[str, dict[int, float]] = {}
-        self._goal = "hold"                  # what the DJ wants: _GOALS
+        self._goal = "hold"                  # what the DJ wants: planner.GOALS
 
     _VOTE_KEY_SEQS = ("<KeyPress-f>", "<KeyPress-d>", "<KeyPress-x>")
 
@@ -808,12 +801,12 @@ class MixerPage(ctk.CTkFrame):
         row = ctk.CTkFrame(self.decks_row, fg_color="transparent")
         row.pack(side="bottom", fill="x", padx=12, pady=(0, 6), before=above)
         self._goal_menu = ctk.CTkOptionMenu(
-            row, values=list(_GOALS), width=150, height=26,
+            row, values=list(planner.GOAL_NAMES), width=150, height=26,
             font=font(11, "bold"), fg_color=COLORS["bg_input"],
             button_color=COLORS["accent"], text_color=COLORS["text"],
             dropdown_fg_color=COLORS["bg_card"],
             command=self._choose_goal)
-        self._goal_menu.set(next(iter(_GOALS)))
+        self._goal_menu.set(next(iter(planner.GOAL_NAMES)))
         self._goal_menu.pack(side="left", padx=(0, 10))
         self._plan_label = ctk.CTkLabel(
             row, text="", font=font(11), anchor="w", justify="left",
@@ -829,7 +822,7 @@ class MixerPage(ctk.CTkFrame):
     def _choose_goal(self, name: str):
         """The wish changes which tracks are proposed, and how to bring in
         the one already loaded."""
-        self._goal = _GOALS[name]
+        self._goal = planner.GOAL_NAMES[name]
         self._show_plan()
         if self._selected:
             self._criteria_label.configure(text="Calcul…",

@@ -1,0 +1,107 @@
+"""The small window beside Rekordbox."""
+import time
+import tkinter as tk
+
+import pytest
+
+from app.engine import copilot, planner
+
+
+def _plan(**changes):
+    plan = planner.Plan("échange de basses", 102.0, 41.0, 16,
+                        planner.bridge(140, 140), "drop", 80.0, "élan", ())
+    return plan._replace(**changes)
+
+
+def test_the_headline_says_where_and_how():
+    assert copilot.headline(_plan()) == (
+        "sortir à 1:42 · entrer à 0:41 (drop) · échange de basses")
+    assert copilot.headline(_plan(technique=planner.HOLD_LOOP, cue=2)) == (
+        "boucler à 1:42 · entrer au hot cue 2 (drop) · boucle jusqu'au drop")
+
+
+def test_tracks_with_a_plan_come_first_and_three_is_the_most(monkeypatch):
+    found = [({"path": f"/{i}", "why": "w"}, 90 - i) for i in range(12)]
+    asked = {}
+
+    def transitions(conn, track, limit, played, goal):
+        asked.update(goal=goal, played=played)
+        return found
+    monkeypatch.setattr("app.engine.library.find_transitions", transitions)
+    monkeypatch.setattr("app.engine.library.get_connection", lambda: None)
+    monkeypatch.setattr(planner, "plans", lambda a, b, *rest: [_plan()]
+                        if b["path"] in ("/2", "/5") else [])
+    advice = copilot.advise({"path": "/now"}, [{"path": "/x"}], "rest")
+    assert [a.track["path"] for a in advice] == ["/2", "/5", "/0"]
+    assert advice[2].plan is None
+    assert asked == {"goal": "rest", "played": [{"path": "/x"}]}
+
+
+@pytest.fixture(scope="module")
+def root():
+    import customtkinter as ctk
+    try:
+        window = ctk.CTk()
+    except tk.TclError as e:
+        pytest.skip(f"no display: {e}")
+    window.withdraw()
+    yield window
+    window.destroy()
+
+
+@pytest.fixture
+def window(root, monkeypatch):
+    from app.ui import copilot_window as page
+
+    class Session:
+        state = {"current_row": None}
+
+        def snapshot(self):
+            return dict(self.state)
+    asked = []
+
+    def advise(current, played, goal, position, cues):
+        asked.append((current["path"], goal, position))
+        return [copilot.Advice({"title": "Next"}, 80.0, "même tempo", _plan())]
+    monkeypatch.setattr(page.copilot, "advise", advise)
+    monkeypatch.setattr(page.rekordbox_bridge, "hot_cues", lambda: {})
+    session = Session()
+    shown = page.CopilotWindow(root, session)
+    shown.withdraw()
+    yield shown, session, asked
+    shown.destroy()
+
+
+def _texts(widget):
+    """Everything written inside, labels one after the other."""
+    import customtkinter as ctk
+    if isinstance(widget, ctk.CTkLabel):
+        return widget.cget("text")
+    return " | ".join(filter(None, map(_texts, widget.winfo_children())))
+
+
+def _until(window, ready):
+    end = time.time() + 5
+    while not ready() and time.time() < end:
+        window.update()
+        time.sleep(0.01)
+    assert ready()
+
+
+def test_it_follows_the_track_and_the_wish(window):
+    shown, session, asked = window
+    session.state = {"current_row": {"path": "/a", "title": "Now", "bpm": 140},
+                     "current_since": time.time() - 30, "played_rows": []}
+    _until(shown, lambda: "Next" in _texts(shown.rows))
+    assert shown.now.cget("text") == "Now"
+    assert "même tempo" in _texts(shown.rows)
+    assert asked[0][:2] == ("/a", "hold") and 95 < asked[0][2] < 105
+    shown.choose("rest")
+    _until(shown, lambda: asked[-1][1] == "rest")
+
+
+def test_it_says_when_it_does_not_know_the_track(window):
+    shown, session, _ = window
+    session.state = {"current_row": None, "on_air": "Mystery"}
+    _until(shown, lambda: shown.now.cget("text") == "Mystery")
+    assert "pas dans ta bibliothèque" in _texts(shown.rows)

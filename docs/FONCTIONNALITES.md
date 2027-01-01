@@ -45,7 +45,7 @@ ruban de structure et forme d'onde colorée · Play / Pause immédiat · cues
 enregistrées, numérotées, touches 1 à 8 · Sync tempo + temps · volume par deck et
 crossfader · 8 intentions qui orientent les suggestions et le plan de transition (sortie, entrée, technique, raison, gestes, hot cue) · bouton « Passer sur A » pour enchaîner sans couper le son · votes F / D / X · espace et Début.
 
-**Live** (Record y est intégré) : morceau joué détecté · suggestions avec raison ·
+**Live** (Record y est intégré) : petite fenêtre à côté de Rekordbox (8 intentions, 3 propositions avec leur plan) · morceau joué détecté · suggestions avec raison ·
 déroulé du set · message clair quand un dossier manque à la bibliothèque · bouton
 « Enregistrer le set » : morceaux + gestes du contrôleur + voix du DJ (au choix), questions après le set, fenêtre de sauvegarde
 (dossier, nom, date et numéro automatiques).

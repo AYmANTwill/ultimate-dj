@@ -11,6 +11,7 @@ from app.engine.live import LiveSession
 from app.logger import log_warning
 from app.engine import commentary
 from app.ui import debrief_dialog
+from app.ui.copilot_window import CopilotWindow
 from app.ui.recorder import Recording, remember_voice, voice_settings
 
 _REFRESH_MS = 1000
@@ -39,6 +40,12 @@ class LivePage(ctk.CTkFrame):
             fg_color=COLORS["bg_card"], hover_color=COLORS["error"],
             text_color=COLORS["text"], command=self._toggle_recording)
         self.rec_btn.pack(side="right", padx=(0, 8))
+        ctk.CTkButton(
+            head, text="Petite fenêtre", width=120,
+            fg_color=COLORS["bg_card"], hover_color=COLORS["accent"],
+            text_color=COLORS["text"], command=self.open_copilot).pack(
+            side="right", padx=(0, 8))
+        self._copilot = None
         self._build_voice(head)
 
         lines = ctk.CTkFrame(self, fg_color="transparent")
@@ -124,6 +131,14 @@ class LivePage(ctk.CTkFrame):
                             text_color=COLORS["text_dim"])
 
     # ── Actions ─────────────────────────────────────────────────
+
+    def open_copilot(self):
+        """The window to keep beside Rekordbox; one at a time."""
+        if self._copilot is None or not self._copilot.winfo_exists():
+            self._copilot = CopilotWindow(self, self.session)
+        self._copilot.lift()
+        if not self.session.is_running():
+            self._toggle()
 
     def _toggle(self):
         if self.session.is_running():

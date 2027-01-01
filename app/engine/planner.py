@@ -16,7 +16,12 @@ from typing import NamedTuple
 from app.engine import beatgrid, mood
 from app.engine.library import get_grid, get_sections
 
-GOALS = ("lift", "hold", "rest", "tease", "shock", "style", "tempo", "end")
+# What the DJ wants, as shown, and as the engine calls it.
+GOAL_NAMES = {"Tenir": "hold", "Monter": "lift", "Reposer": "rest",
+              "Préparer un coup": "tease", "Choquer": "shock",
+              "Changer de style": "style", "Changer de tempo": "tempo",
+              "Finir": "end"}
+GOALS = tuple(GOAL_NAMES.values())
 
 _PITCH_RANGE = 0.08          # beyond, a stretched track sounds wrong
 _COMFORT = 0.03

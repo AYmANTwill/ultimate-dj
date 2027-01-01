@@ -255,7 +255,10 @@ tait. Une seule touche pour « pas ça ».
    62,5 % avec 12, rien de plus au-delà). Plus d'extraits n'apporteront rien : il
    faut savoir quelle partie est jouée, et pourquoi.
 5. **Oreille en direct** : écoute de la sortie du PC et MIDI.
-6. **Fenêtre** : version simple d'abord, React ensuite.
+6. **Fenêtre** : version simple faite (`ui/copilot_window.py`, bouton « Petite
+   fenêtre » dans Live) : morceau joué, 8 intentions, 3 propositions avec sortie,
+   entrée et raison. La place dans le morceau reste estimée tant que l'écoute en
+   direct manque. À essayer avec Rekordbox. React ensuite.
 7. **Paroles** : mots datés, index, ponts.
 8. **Agent** : il enchaîne seul en répétition, jugé à l'oreille, avant tout public.
 
