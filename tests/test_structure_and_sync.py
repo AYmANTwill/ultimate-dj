@@ -216,6 +216,32 @@ def test_fit_ignores_an_off_beat_bass_louder_than_the_kick():
 
 # ── Sync, judged on the rendered sound ───────────────────────────
 
+def _four_on_the_floor(shift, bpm=140, sr=22050, seconds=30):
+    """Kicks (click and low end) `shift` seconds after each beat."""
+    t = np.arange(seconds * sr) / sr
+    since = (t - shift) % (60 / bpm)
+    return ((np.sin(2 * np.pi * 60 * since) * np.exp(-since * 18)
+             + 0.4 * np.sin(2 * np.pi * 900 * since) * np.exp(-since * 90))
+            .astype(np.float32))
+
+
+@pytest.mark.parametrize("shift", [0.0, 0.05, -0.1, 0.2])
+def test_a_shifted_grid_is_noticed(shift):
+    gap = beatgrid.kick_offset(_four_on_the_floor(shift), 22050, 140)
+    assert gap == pytest.approx(shift, abs=0.015)
+
+
+def test_nothing_is_said_without_a_clear_kick():
+    noise = np.random.default_rng(1).normal(0, 0.1, 30 * 22050)
+    assert beatgrid.kick_offset(noise.astype(np.float32), 22050, 140) is None
+    # Clicks on the beat, low end off the beat: the two disagree.
+    t = np.arange(30 * 22050) / 22050
+    click, low = t % (60 / 140), (t - 30 / 140) % (60 / 140)
+    y = (0.4 * np.sin(2 * np.pi * 900 * click) * np.exp(-click * 90)
+         + np.sin(2 * np.pi * 60 * low) * np.exp(-low * 18))
+    assert beatgrid.kick_offset(y.astype(np.float32), 22050, 140) is None
+
+
 def _put(deck, y, grid):
     state = player._decks[deck]
     state.__init__()

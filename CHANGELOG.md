@@ -20,6 +20,7 @@ uses [Semantic Versioning](https://semver.org/).
   with the controller connected it counts the bars before the exit
 - Recorded sets can be read back: where each track was entered and left
 - Live can record the DJ's spoken comments beside the set
+- `tools/check_grids.py` lists the tracks whose beat grid misses the kick
 - "Ready in a loop": the next track waits in the loop saved with its hot cue and
   is let go so that its drop lands where a part of the current track ends
 - A whole set prepared on paper: tracks, moments, techniques and reasons

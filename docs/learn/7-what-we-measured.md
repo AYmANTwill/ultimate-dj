@@ -93,6 +93,16 @@ Mistakes teach more than successes, so here are ours.
 - **A silent crash.** Adding new music stopped after five files without a message. It was
   found while writing this documentation, and a test now guards it.
 
+## Do the beats really fall together?
+
+We stretched 40 real tracks by 2 to 6% and compared the beats before and after: they moved by
+2 thousandths of a second, and 95% of them by less than 3.5. Nobody can hear that.
+
+The weak point is elsewhere: the **beat grid**, the list of where each beat falls. Among 450
+tracks with a kick clear enough to judge, 36 have a grid that misses it, often by exactly half a
+beat. On those, a perfect tool still sounds wrong. The app can list them, and the DJ corrects
+them by ear.
+
 ---
 
 Previous: [6. The data](6-the-data.md) ·

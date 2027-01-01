@@ -17,6 +17,8 @@ _BEATS_PER_BAR = 4
 _SPLIT_TOLERANCE_S = 0.012   # Rekordbox stores beats rounded to 1 ms
 _ONSET_FPS = 441
 _PHASE_BINS = 200
+_CLEAR_CLICK, _CLEAR_LOW = 4.0, 2.5     # peak over average
+_AGREE = 0.12                # of a beat, between the two
 _TEMPO_SPAN = 0.003          # search +/-0.3 % around the first estimate
 
 
@@ -137,6 +139,44 @@ def fit(y: np.ndarray, sr: int, bpm: float = 0.0) -> list[list[float]]:
     beats = np.arange(phase, len(onsets) / _ONSET_FPS, step)
     return [[round(float(phase), 4), round(bpm, 4),
              _downbeat_number(level, beats, step)]]
+
+
+def kick_offset(y: np.ndarray, sr: int, bpm: float) -> float | None:
+    """Seconds from the grid to the kick, for mono sound that starts on a
+    beat of the grid. None when the kick is not clear enough to judge.
+
+    The kick is heard twice, by its click and by its low end: off-beat hats
+    fool the first and a rolling bass the second, seldom both the same way.
+    """
+    beat = 60.0 / bpm
+    click, sure = _phase(_kick_onsets(y, sr)[0], bpm)
+    low, low_sure = _phase(_low_onsets(y, sr), bpm)
+    if sure < _CLEAR_CLICK or low_sure < _CLEAR_LOW:
+        return None
+    if abs((click - low + beat / 2) % beat - beat / 2) > _AGREE * beat:
+        return None
+    return (click + beat / 2) % beat - beat / 2
+
+
+def _phase(onsets: np.ndarray, bpm: float) -> tuple[float, float]:
+    """(seconds after the beat where attacks pile up, how clearly)."""
+    bins = 400
+    at = np.arange(len(onsets)) / _ONSET_FPS * bpm / 60.0 % 1.0
+    hist = np.bincount((at * bins).astype(int), onsets, minlength=bins)[:bins]
+    hist = np.convolve(np.concatenate([hist[-8:], hist, hist[:8]]),
+                       np.hanning(17), mode="valid")
+    return (float(np.argmax(hist)) / bins * 60.0 / bpm,
+            float(hist.max() / max(hist.mean(), 1e-12)))
+
+
+def _low_onsets(y: np.ndarray, sr: int) -> np.ndarray:
+    from scipy.signal import butter, sosfilt
+    hop = sr // _ONSET_FPS
+    band = sosfilt(butter(2, (40, 110), "bandpass", fs=sr, output="sos"), y)
+    n = len(band) // hop
+    rms = np.sqrt((band[:n * hop].reshape(n, hop) ** 2).mean(axis=1))
+    rms = np.convolve(rms, np.ones(7) / 7, mode="same")
+    return np.maximum(np.diff(rms, prepend=rms[:1]), 0.0)
 
 
 def _kick_onsets(y: np.ndarray, sr: int) -> tuple[np.ndarray, np.ndarray]:

@@ -256,6 +256,12 @@ tait. Une seule touche pour « pas ça ».
 | Raisons | accord avec tes réponses | 70 % |
 | Utilité | propositions suivies pendant un vrai set | tu décides |
 
+**Calage, mesuré le 01/01.** L'outil : 40 vrais morceaux étirés de 2 à 6 %, erreur
+médiane 2 ms, 95 % sous 3,5 ms. Les grilles : sur 450 morceaux au kick assez net pour
+juger, 36 (8 %) ne tombent pas dessus, la plupart d'un demi-temps, presque toutes
+venues de Rekordbox. C'est là que SYNC et les plans sonneraient faux. Liste :
+`python tools/check_grids.py`. Les 1 093 autres ne sont pas jugés (kick trop flou).
+
 ## 12. Étapes
 
 1. **Planificateur** : moteur fait (`app/engine/planner.py`), testé ; affiché
