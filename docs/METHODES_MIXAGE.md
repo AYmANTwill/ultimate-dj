@@ -11,7 +11,7 @@ Testé : 1 289 sets réels comparés aux mêmes sets mélangés au hasard.
 
 | Méthode | Quand | Pourquoi | Dans l'app |
 |---|---|---|---|
-| **Boucle du morceau qui part** (SPFDJ) | A va perdre ses éléments | Retirer des sons casse l'élan ; la boucle le garde | ✅ « boucle jusqu'au drop », ta sortie habituelle |
+| **Boucle du morceau qui part** (SPFDJ) | A va perdre ses éléments | Retirer des sons casse l'élan ; la boucle le garde | ✅ « boucle jusqu'au drop » |
 | **Boucle réduite de moitié** (Crossfader) | Juste avant le drop de B | Le kick s'accélère : la tension monte | ✅ étape ajoutée pour Monter et Préparer |
 | **Passage de relais** (Off The Rack Jack) | Le drop de B tombe où la partie de A finit | Aligner les phrases ne suffit pas : deux drops peuvent s'écraser | ✅ nouveau |
 | **Échange de basses** | Mélange long | Deux graves ensemble brouillent le son | ✅ |

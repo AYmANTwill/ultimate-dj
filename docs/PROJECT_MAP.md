@@ -338,6 +338,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Place dans le morceau | `set_story.now()` suit les deux decks en direct depuis les gestes (16 ms). Doute découvert sur les longues boucles : la place devient incertaine après 30 s de boucle. L'estimation sans contrôleur était fausse de 50 à 70 s : retirée, la petite fenêtre donne plusieurs sorties. |
 | 2027-01-01 | MixesDB ménagé | 174 556 mixes en une nuit ; le site a demandé 21 pauses (respectées), puis erreur 525. Collecteur ralenti : 20 s entre deux requêtes, 10 min de repos au premier refus, erreurs 5xx traitées comme des refus. |
 | 2027-01-01 | Petite fenêtre | `engine/copilot.py` + `ui/copilot_window.py` : fenêtre toujours visible à côté de Rekordbox, 8 intentions, 3 propositions expliquées, mise à jour toutes les 15 s. |
 | 2027-01-01 | Intentions dans les suggestions | `recommender.suggest(goal=…)` : les 8 intentions orientent la liste (énergie, style, tempo), « Tenir » garde le classement habituel. Étude du goût sur 22 821 enchaînements : 63,3 %, stable. |

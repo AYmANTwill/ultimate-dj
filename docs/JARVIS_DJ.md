@@ -195,9 +195,10 @@ donnent l'état des deux platines sans toucher à Rekordbox.
 `app/engine/set_story.py` suit l'aiguille : chaque hot cue donne une place exacte,
 puis tempo, sauts et boucles la font avancer. Un seul set : ce sont des pistes.
 
-- **Boucle de 4 temps = sortie.** 19 passages sur 42 finissent boucle active,
-  environ 70 s après sa pose. Le planificateur la propose quand A changerait de
-  partie avant le drop de B (45-47 % des conseils pour Tenir et Monter).
+- **Boucle de 4 temps = sortie : à confirmer.** 19 passages sur 42 semblent finir
+  boucle active. Mais le même bouton lance et arrête la boucle : un arrêt manqué
+  inverse la suite. Sur 13 longues boucles, 3 seulement sont prouvées (sans elles,
+  le morceau serait fini) ; une de 231 s n'est pas crédible. À demander à Twill.
 - **Effets = mélange.** 93 % de ceux que la salle entend tombent quand les deux
   morceaux jouent.
 - **Sauts = morceau qui part.** 85 % dans sa dernière minute ; la salle en entend
@@ -207,6 +208,11 @@ puis tempo, sauts et boucles la font avancer. Un seul set : ce sont des pistes.
   Trop peu de cas pour conclure.
 - **Hot cues de la bibliothèque** (538 morceaux) : pad 1 au début ; pad 7 vers 58 %
   du morceau, près d'une fois sur deux dans un break. Sens du pad 7 à demander.
+
+**Suivre l'aiguille en direct** : 4 053 gestes utiles sur 449 464, 16 ms par calcul.
+Place connue 67 % du temps si les boucles sont bien lues, 23 % si l'on se méfie de
+celles de plus de 30 s. Sans contrôleur, la meilleure estimation se trompe de 50 s
+une fois sur deux : la petite fenêtre propose donc plusieurs moments de sortie.
 
 « Entendu » vient du volume et du crossfader, pas des EQ ni du filtre.
 
@@ -257,8 +263,8 @@ tait. Une seule touche pour « pas ça ».
 5. **Oreille en direct** : écoute de la sortie du PC et MIDI.
 6. **Fenêtre** : version simple faite (`ui/copilot_window.py`, bouton « Petite
    fenêtre » dans Live) : morceau joué, 8 intentions, 3 propositions avec sortie,
-   entrée et raison. La place dans le morceau reste estimée tant que l'écoute en
-   direct manque. À essayer avec Rekordbox. React ensuite.
+   entrée et raison. La place dans le morceau est inconnue tant que l'écoute en
+   direct manque : trois moments de sortie sont donnés. À essayer avec Rekordbox. React ensuite.
 7. **Paroles** : mots datés, index, ponts.
 8. **Agent** : il enchaîne seul en répétition, jugé à l'oreille, avant tout public.
 

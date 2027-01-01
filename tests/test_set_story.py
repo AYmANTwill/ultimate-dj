@@ -130,3 +130,51 @@ def test_a_recording_is_linked_to_the_library_whatever_the_numbering():
     assert [t["path"] == rows[0]["path"] for t in found] == [True, True, False]
     assert found[0]["cues"] == {1: 0.1} and found[2]["bpm"] == 128.0
     assert found[2]["sections"] == [] and found[2]["cues"] == {}
+
+
+# ── Right now ────────────────────────────────────────────────────
+
+def _so_far(*extra):
+    return [_turn(0, "volume D1", 127), _turn(0, "crossfader", 64),
+            _press(1, "LOAD D1"), _press(10, "pad hotcue2 D1"), *extra]
+
+
+def test_the_place_right_now():
+    place, = set_story.now(_so_far(), [_track(69)], 75)
+    assert (place.path, place.deck) == ("/a", 1)
+    assert place.position == pytest.approx(32 + 65)
+    assert place.section == "outro" and place.heard and not place.looping
+
+
+def test_a_loop_right_now():
+    place, = set_story.now(_so_far(_press(20, "RELOOP D1")), [_track(69)], 75)
+    assert place.looping and 42 <= place.position <= 44
+
+
+def test_a_loop_too_long_puts_the_place_in_doubt_until_a_hot_cue():
+    looping = _so_far(_press(20, "RELOOP D1"))
+    assert set_story.now(looping, [_track(69)], 45)[0].sure
+    assert not set_story.now(looping, [_track(69)], 75)[0].sure
+    again = [*looping, _press(70, "pad hotcue1 D1")]
+    place, = set_story.now(again, [_track(69)], 75)
+    assert place.sure and place.position == pytest.approx(5)
+
+
+def test_no_place_before_the_history_names_the_track():
+    assert set_story.now(_so_far(), [], 40) == []
+
+
+def test_only_a_few_gestures_need_keeping():
+    gestures = _so_far(
+        _turn(30, "jog D1", 65), _turn(31, "EQ low D1", 0),
+        *[_turn(32 + i / 10, "volume D1", 120 - i) for i in range(20)],
+        _turn(40, "volume D1", 5), _turn(50, "volume D1", 90),
+        _turn(55, "crossfader", 80), _turn(56, "volume D1 (fin)", 3))
+    keeper = set_story.Keeper()
+    for gesture in gestures:
+        keeper.add(gesture)
+    assert [g["t"] for g in keeper.kept] == [0, 0, 1, 10, 40, 50]
+    for t in (35, 45, 75):
+        assert set_story.now([g for g in keeper.kept if g["t"] <= t],
+                             [_track(69)], t) == set_story.now(
+            [g for g in gestures if g["t"] <= t], [_track(69)], t)

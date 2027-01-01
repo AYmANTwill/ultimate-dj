@@ -27,8 +27,8 @@ _PITCH_RANGE = 0.08          # beyond, a stretched track sounds wrong
 _COMFORT = 0.03
 _PHRASE_BARS = 8
 _LEAD_BARS = 4               # time the DJ needs to get ready
-# Twill's own way out: A turns on a four-beat loop until B drops. Seen on 19
-# of the 42 tracks of the set of 2026-09-11; see engine.set_story.
+# A way out SPFDJ teaches and Twill uses: A turns on a four-beat loop until B
+# drops. How often he does is not settled (docs/JARVIS_DJ.md, part 9).
 HOLD_LOOP = "boucle jusqu'au drop"
 _HOLD_BARS = (8, 64)
 _HOLD_GOALS = ("hold", "lift", "tease")
@@ -292,8 +292,21 @@ def _keys_fit(a: dict, b: dict) -> bool:
 def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
           limit: int = 3, cues: dict[int, float] | None = None
           ) -> list[Plan]:
-    """Ways to bring B in while A plays at `now` seconds. `cues`: the hot
-    cues of B, {pad: seconds}."""
+    """Ways to bring B in while A plays at `now` seconds: different ideas,
+    best first. `cues`: the hot cues of B, {pad: seconds}."""
+    kept: list[Plan] = []
+    for plan in every_plan(a, b, goal, now, cues):
+        if all((plan.technique, plan.enters_on) != (k.technique, k.enters_on)
+               for k in kept):
+            kept.append(plan)
+        if len(kept) == limit:
+            break
+    return kept
+
+
+def every_plan(a: dict, b: dict, goal: str, now: float,
+               cues: dict[int, float] | None) -> list[Plan]:
+    """Every exit of A with every way into B, best first."""
     if goal not in GOALS:
         raise ValueError(f"unknown goal: {goal}")
     left, right = _Track(a), _Track(b)
@@ -341,11 +354,4 @@ def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
                 _with_cue(_steps(technique, link, bars, link.stretch, goal),
                           enter), enter["cue"]))
     found.sort(key=lambda p: (-p.score, p.leave_at, p.enter_at))
-    kept: list[Plan] = []
-    for plan in found:                           # three different ideas
-        if all((plan.technique, plan.enters_on) != (k.technique, k.enters_on)
-               for k in kept):
-            kept.append(plan)
-        if len(kept) == limit:
-            break
-    return kept
+    return found

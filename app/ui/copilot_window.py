@@ -104,17 +104,16 @@ class CopilotWindow(ctk.CTkToplevel):
         if self._working or (wanted == self._asked and not late):
             return
         self._working = True
-        position = (time.time() - state["current_since"]
-                    + copilot.HISTORY_LAG_S)
+        since = time.time() - state["current_since"]
         threading.Thread(target=self._work, daemon=True, name="copilot",
                          args=(wanted, current, state["played_rows"],
-                               self._goal, position)).start()
+                               self._goal, since)).start()
         self.after(_COLLECT_MS, self._collect)
 
     def _work(self, wanted: tuple, current: dict, played: list[dict],
-              goal: str, position: float) -> None:
+              goal: str, since: float) -> None:
         try:
-            found = copilot.advise(current, played, goal, position,
+            found = copilot.advise(current, played, goal, since,
                                    self._cues)
         except Exception as e:
             log_warning(f"copilot: no advice: {e}")
@@ -161,7 +160,7 @@ class CopilotWindow(ctk.CTkToplevel):
                      text_color=COLORS["text"]).pack(fill="x", padx=10,
                                                      pady=(5, 0))
         ctk.CTkLabel(card, anchor="w", height=17,
-                     text=copilot.headline(advice.plan) if advice.plan
+                     text=copilot.headline(advice.plan, advice.exits) if advice.plan
                      else "pas de plan sûr : à toi de jouer",
                      font=ctk.CTkFont(size=11),
                      text_color=COLORS["accent"] if advice.plan

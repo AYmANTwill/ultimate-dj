@@ -174,11 +174,13 @@ def collect(conn: sqlite3.Connection, over) -> int:
     """Measure tracks until `over()`; returns how many were found."""
     from app.engine.sets import store
     total = 0
+    failed: set[int] = set()             # not asked again in this run
     with ThreadPoolExecutor(_FETCHERS) as pool:
         while not over():
             discreet.wait_until_free(over)
             store.identify(conn, 2000)
-            queue = wanted(conn, 40 * _BATCH)
+            queue = [r for r in wanted(conn, 40 * _BATCH + len(failed))
+                     if r[0] not in failed]
             batches = [queue[i:i + _BATCH]
                        for i in range(0, len(queue), _BATCH)]
             answered = False
@@ -193,6 +195,8 @@ def collect(conn: sqlite3.Connection, over) -> int:
                 coming = [] if over() else [pool.submit(_attempt, r)
                                             for r in following]
                 answered = any(a[3] for a in answers) or answered
+                if answered:             # else offline: nobody is to blame
+                    failed |= {a[0] for a in answers if not a[3]}
                 total += _store(conn, answers)
             if not answered:
                 break                    # nothing left, or offline

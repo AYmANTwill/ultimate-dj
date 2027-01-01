@@ -26,6 +26,10 @@ _VOLUME_HEARD = 20           # of 127
 _FADER_EDGE = 6              # crossfader this close to one side mutes the other
 _HEARD_MIN_S = 4.0           # shorter is a scratch or a check, not a passage
 _LOOP_BEATS = 4
+# The button that starts a loop also ends it: one missed way out and every
+# later press reads backwards. Past this, the place is in doubt until the next
+# hot cue.
+_LOOP_DOUBT_S = 30.0
 
 
 class Move(NamedTuple):
@@ -59,6 +63,8 @@ class _Deck:
         self.playing = False
         self.position: float | None = None
         self.loop: tuple[float, float] | None = None     # start, length
+        self.looped_s = 0.0
+        self.doubt = False
         self.volume = 0
         self.tempo = 0.0                                 # BPM being played
         self.last = 0.0
@@ -71,6 +77,8 @@ class _Deck:
         self.position += elapsed * (self.tempo / own if own and self.tempo
                                     else 1.0)
         if self.loop and self.loop[1] > 0:
+            self.looped_s += elapsed
+            self.doubt = self.doubt or self.looped_s > _LOOP_DOUBT_S
             start, length = self.loop
             if self.position > start + length:
                 self.position = start + (self.position - start) % length
@@ -128,9 +136,64 @@ def pair_loads(loads: list[float], entries: list[float]) -> dict[int, int]:
     return paired
 
 
+class Place(NamedTuple):
+    """Where a deck is right now."""
+    path: str
+    deck: int
+    position: float | None   # seconds in the track, None before a hot cue
+    section: str | None
+    looping: bool
+    heard: bool
+    sure: bool               # False once a loop has lasted beyond belief
+
+
+class Keeper:
+    """Keeps the few gestures a position depends on. The wheels, and faders
+    that move without muting anything, send 99 % of the messages."""
+
+    def __init__(self) -> None:
+        self.kept: list[dict] = []
+        self._level: dict[str, int] = {}
+
+    def add(self, gesture: dict) -> None:
+        name, deck = split_label(gesture)
+        if name == "volume" and deck is not None:
+            level = int(gesture["val"] > _VOLUME_HEARD)
+        elif name == "crossfader":
+            level = ((gesture["val"] > _FADER_EDGE)
+                     + (gesture["val"] >= 127 - _FADER_EDGE))
+        elif is_press(gesture):
+            self.kept.append(gesture)
+            return
+        else:
+            return
+        if self._level.get(gesture["ctrl"]) != level:
+            self._level[gesture["ctrl"]] = level
+            self.kept.append(gesture)
+
+
+def now(gestures: list[dict], tracks: list[dict], t: float) -> list[Place]:
+    """Where both decks are at `t`, from the gestures so far. A track is known
+    once the history names it, about a minute after its load; its position is
+    then worked out from everything done since."""
+    _, decks, heard = _follow(
+        [*gestures, {"t": t, "kind": "clock", "val": 0, "ctrl": ""}], tracks)
+    return [Place(deck.track["path"], n, deck.position, deck.section(),
+                  deck.loop is not None, heard(n),
+                  deck.position is not None and not deck.doubt)
+            for n, deck in decks.items() if deck.track]
+
+
 def read(gestures: list[dict], tracks: list[dict]) -> list[Play]:
     """`tracks`: the history in order, each {t, path, title, bpm, sections,
     cues: {pad: seconds}}."""
+    plays, _, _ = _follow(gestures, tracks)
+    return [p for p in plays if p.heard_from is not None
+            and p.heard_until - p.heard_from >= _HEARD_MIN_S]
+
+
+def _follow(gestures: list[dict], tracks: list[dict]) -> tuple:
+    """(plays, decks, heard) once every gesture has been played back."""
     loads = [float(g["t"]) for g in gestures if is_press(g)
              and split_label(g)[0] == "LOAD"]
     paired = pair_loads(loads, [t["t"] for t in tracks])
@@ -188,8 +251,7 @@ def read(gestures: list[dict], tracks: list[dict]) -> list[Play]:
             deck.play.moves.append(Move(
                 t, action, deck.position, deck.section(), heard(number),
                 not heard(3 - number)))
-    return [p for p in plays if p.heard_from is not None
-            and p.heard_until - p.heard_from >= _HEARD_MIN_S]
+    return plays, decks, heard
 
 
 def _apply(name: str, deck: _Deck, other: _Deck) -> str | None:
@@ -211,7 +273,7 @@ def _apply(name: str, deck: _Deck, other: _Deck) -> str | None:
         place = ((deck.track or {}).get("cues") or {}).get(int(name[-1]))
         deck.playing, deck.loop = True, None
         if place is not None:
-            deck.position = place
+            deck.position, deck.doubt = place, False
         return "hot cue " + name[-1]
     if name.startswith("pad beatjump"):
         beats = JUMP_BEATS[int(name[-1])]
@@ -227,6 +289,7 @@ def _apply(name: str, deck: _Deck, other: _Deck) -> str | None:
             return "loop exit"
         if deck.position is not None:
             deck.loop = (deck.position, _LOOP_BEATS * beat)
+            deck.looped_s = 0.0
         return "loop 4"
     if name in ("cue-call<", "cue-call>") and deck.loop:
         factor = 0.5 if name.endswith("<") else 2.0

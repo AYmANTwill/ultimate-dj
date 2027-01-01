@@ -18,6 +18,8 @@ def test_the_headline_says_where_and_how():
         "sortir à 1:42 · entrer à 0:41 (drop) · échange de basses")
     assert copilot.headline(_plan(technique=planner.HOLD_LOOP, cue=2)) == (
         "boucler à 1:42 · entrer au hot cue 2 (drop) · boucle jusqu'au drop")
+    assert copilot.headline(_plan(), (102.0, 144.0)).startswith(
+        "sortir à 1:42 ou 2:24 ·")
 
 
 def test_tracks_with_a_plan_come_first_and_three_is_the_most(monkeypatch):
@@ -29,11 +31,14 @@ def test_tracks_with_a_plan_come_first_and_three_is_the_most(monkeypatch):
         return found
     monkeypatch.setattr("app.engine.library.find_transitions", transitions)
     monkeypatch.setattr("app.engine.library.get_connection", lambda: None)
-    monkeypatch.setattr(planner, "plans", lambda a, b, *rest: [_plan()]
-                        if b["path"] in ("/2", "/5") else [])
+    ways = [_plan(leave_at=t) for t in (144.0, 102.0, 200.0, 260.0)]
+    monkeypatch.setattr(planner, "every_plan", lambda a, b, *rest: [
+        *ways, _plan(leave_at=50.0, enter_at=9.0)]
+        if b["path"] in ("/2", "/5") else [])
     advice = copilot.advise({"path": "/now"}, [{"path": "/x"}], "rest")
     assert [a.track["path"] for a in advice] == ["/2", "/5", "/0"]
     assert advice[2].plan is None
+    assert advice[0].exits == (102.0, 144.0, 200.0)     # soonest first
     assert asked == {"goal": "rest", "played": [{"path": "/x"}]}
 
 
@@ -60,8 +65,8 @@ def window(root, monkeypatch):
             return dict(self.state)
     asked = []
 
-    def advise(current, played, goal, position, cues):
-        asked.append((current["path"], goal, position))
+    def advise(current, played, goal, since, cues):
+        asked.append((current["path"], goal, since))
         return [copilot.Advice({"title": "Next"}, 80.0, "même tempo", _plan())]
     monkeypatch.setattr(page.copilot, "advise", advise)
     monkeypatch.setattr(page.rekordbox_bridge, "hot_cues", lambda: {})
@@ -95,7 +100,7 @@ def test_it_follows_the_track_and_the_wish(window):
     _until(shown, lambda: "Next" in _texts(shown.rows))
     assert shown.now.cget("text") == "Now"
     assert "même tempo" in _texts(shown.rows)
-    assert asked[0][:2] == ("/a", "hold") and 95 < asked[0][2] < 105
+    assert asked[0][:2] == ("/a", "hold") and 29 < asked[0][2] < 37
     shown.choose("rest")
     _until(shown, lambda: asked[-1][1] == "rest")
 
