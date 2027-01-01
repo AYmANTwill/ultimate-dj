@@ -66,7 +66,8 @@ class Pacer:
                                             timeout=_TIMEOUT) as answer:
                     body = json.loads(answer.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
-                if e.code not in (403, 429, 500, 502, 503, 504):
+                # 520-527: the site's shield cannot reach the site itself.
+                if e.code not in (403, 429) and not 500 <= e.code < 530:
                     raise
                 self.refused(f"HTTP {e.code} from {url}",
                              _seconds(e.headers.get("Retry-After")))
@@ -92,7 +93,9 @@ def _seconds(header: str | None) -> float:
 # MusicBrainz turns away random requests from everybody when it is loaded and
 # asks to come back a second later: shorter rests, and many more of them.
 _MANNERS = {
-    "mixesdb": {"gap": 10.0},
+    # Their one condition is not to weigh on the server: it asked for a rest
+    # 21 times in a night at 10 s, hence slower and resting longer.
+    "mixesdb": {"gap": 20.0, "rest": 600.0},
     "musicbrainz": {"gap": 1.5, "rest": 5.0, "longest": 120.0,
                     "patience": 200},
     "youtube": {"gap": 6.0},

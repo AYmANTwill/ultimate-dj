@@ -292,3 +292,16 @@ def test_musicbrainz_goes_by_quarter_and_never_past_its_limit(conn):
     assert len(first_pages) == len(set(first_pages)) == 37 * 4
     assert first_pages[0] == "[2026-10-01 TO 2026-12-31]"
     assert first_pages[-1] == "[1990-01-01 TO 1990-03-31]"
+
+
+def test_a_site_its_shield_cannot_reach_is_left_alone(monkeypatch):
+    import urllib.error
+    slept = []
+
+    def unreachable(*args, **kwargs):
+        raise urllib.error.HTTPError("u", 525, "handshake", {}, None)
+    monkeypatch.setattr(collect.urllib.request, "urlopen", unreachable)
+    pacer = collect.Pacer(**collect._MANNERS["mixesdb"], sleep=slept.append)
+    with pytest.raises(collect.ServerBusy):
+        pacer.get("https://x", {})
+    assert slept == [600, 1200, 2400, 3600]
