@@ -259,13 +259,20 @@ tait. Une seule touche pour « pas ça ».
    enchaînements de 2 525 sets) : ambiance seule 61,2 %, tout ensemble 62,3 %,
    comparaison apprise 62,2 %. Mémoire utile : 6 à 12 morceaux (60,4 % avec un seul,
    62,5 % avec 12, rien de plus au-delà). Plus d'extraits n'apporteront rien : il
-   faut savoir quelle partie est jouée, et pourquoi.
+   faut savoir quelle partie est jouée, et pourquoi. Confirmé sur 35 544
+   enchaînements : apprendre sur 1 500 donne 65,1 %, sur 26 600 donne 65,2 %, et la
+   même logique vaut pour dix styles (63 à 72 %). Trois mois de sets commentés
+   suffiront donc pour apprendre celle de Twill.
 5. **Oreille en direct** : écoute de la sortie du PC et MIDI.
 6. **Fenêtre** : version simple faite (`ui/copilot_window.py`, bouton « Petite
    fenêtre » dans Live) : morceau joué, 8 intentions, 3 propositions avec sortie,
    entrée et raison. La place dans le morceau est inconnue tant que l'écoute en
    direct manque : trois moments de sortie sont donnés. À essayer avec Rekordbox. React ensuite.
-7. **Paroles** : mots datés, index, ponts.
+7. **Paroles** : outil écrit (`engine/lyrics.py`) : mots datés, recherche d'un mot,
+   mots communs à deux morceaux. Pas encore lancé : 394 morceaux à voix claire,
+   environ une nuit de calcul. Limite vue : le détecteur, fait pour la parole, rate
+   une partie du chant (8 s trouvées sur 228 dans « Hot In Here ») ; séparer la voix
+   d'abord sera sans doute nécessaire.
 8. **Agent** : il enchaîne seul en répétition, jugé à l'oreille, avant tout public.
 
 ## 13. Risques
