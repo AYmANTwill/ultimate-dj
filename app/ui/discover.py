@@ -286,8 +286,8 @@ class DiscoverPage(ctk.CTkFrame):
                 try:
                     urls = tracklists.discover_dj_sets(slug, limit=n)
                 except tracklists.IPLimitedError as e:
-                    _ui(f"1001tracklists a bloqué cette IP — "
-                        f"réessaie dans quelques heures ou via VPN",
+                    _ui("1001tracklists a bloqué cette IP — "
+                        "réessaie dans quelques heures ou via VPN",
                         color="error", frac=0)
                     tasks.complete(task.id, success=False,
                                     message=str(e)[:80])

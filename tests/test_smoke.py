@@ -6,7 +6,6 @@ Tests don't touch the network and don't require ffmpeg/Node.
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 import sys
 import tempfile

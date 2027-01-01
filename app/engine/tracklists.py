@@ -33,7 +33,7 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable
 from urllib.parse import urlparse
 
 from app.config import DATA_DIR
@@ -542,7 +542,7 @@ def _shutdown_playwright():
     pass
 
 
-import atexit as _atexit
+import atexit as _atexit  # noqa: E402 — beside what it registers
 _atexit.register(_shutdown_playwright)
 
 
@@ -1088,12 +1088,10 @@ def discover_dj_sets(dj_slug: str, *, limit: int = 20) -> list[str]:
     if not variants:
         return []
 
-    last_html = ""
     for variant in variants:
         html, _ = _fetch_dj_index_html(variant)
         if html is None:
             continue
-        last_html = html
         if _looks_like_ip_ban(html):
             raise IPLimitedError(
                 f"1001tracklists rate-limited this IP "

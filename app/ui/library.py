@@ -11,13 +11,13 @@ Performance:
 from __future__ import annotations
 
 import threading
+from pathlib import Path
 
 import customtkinter as ctk
 
-from app.config import COLORS, load_config
+from app.config import COLORS
 from app.engine.library import (
-    get_connection, all_tracks, search_tracks, delete_track, track_count,
-    sync_library, find_duplicates, set_rating, override_bpm, set_genre,
+    get_connection, all_tracks, search_tracks, sync_library, find_duplicates, set_rating, set_genre,
 )
 # analyze_track pulls librosa transitively — librosa is
 # slow to import (~1.5 s cold). They're only used in the reanalyse
@@ -658,7 +658,7 @@ class LibraryPage(ctk.CTkFrame):
         try:
             n_trashed = trash_tracks(conn, paths, file_deleted=delete_files)
         except Exception as e:
-            log_error(f"trash_tracks failed", e)
+            log_error("trash_tracks failed", e)
 
         if delete_files:
             import os
@@ -834,7 +834,7 @@ class LibraryPage(ctk.CTkFrame):
                 maybe_auto_enrich()
         except Exception as e:
             log_error("sync_library crashed", e)
-            self.after(0, lambda: self.sync_status.configure(
+            self.after(0, lambda e=e: self.sync_status.configure(
                 text=f"Sync error: {e}", text_color=COLORS["error"]))
             try:
                 task_registry.complete(

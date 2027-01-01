@@ -5,8 +5,8 @@ Run it with your DDJ plugged in, THEN move your controls one at a time
 (crossfader, each channel fader, EQ knobs, tempo, play/cue, pads, FX).
 Each new control prints a line; at the end you get the full list.
 
-    python midi_probe.py            # 30s
-    python midi_probe.py 60         # 60s
+    python tools/midi_probe.py            # 30s
+    python tools/midi_probe.py 60         # 60s
 
 IMPORTANT: try it BOTH with Rekordbox closed AND open. On Windows a
 MIDI input is often exclusive — this tells us whether we can capture
@@ -17,7 +17,7 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.engine import midi_recorder  # noqa: E402
 

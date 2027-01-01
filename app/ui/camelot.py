@@ -170,7 +170,7 @@ class CamelotPage(ctk.CTkFrame):
 
         self.info_title.configure(text=f"{code}  —  {key_name}")
         self.info_detail.configure(
-            text=f"Compatible keys for harmonic mixing:")
+            text="Compatible keys for harmonic mixing:")
 
         for w in self.compat_frame.winfo_children():
             w.destroy()

@@ -10,9 +10,8 @@ from __future__ import annotations
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Optional
 
-from app.config import DB_FILE, CAMELOT_MAP, CAMELOT_KEYS, load_config
+from app.config import DB_FILE, CAMELOT_MAP
 
 AUDIO_EXTS = {".mp3", ".wav", ".flac", ".ogg", ".m4a", ".aac"}
 

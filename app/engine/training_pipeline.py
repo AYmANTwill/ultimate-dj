@@ -74,13 +74,12 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
-import time
 from collections import Counter
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable
 
 from app.config import DATA_DIR
-from app.logger import log_info, log_warning, log_error
+from app.logger import log_info, log_warning
 
 
 _TRAINING_CORPUS_DIR = DATA_DIR / "training_corpus"

@@ -4,7 +4,6 @@ Audio analysis engine — BPM, musical key, energy detection via librosa.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional
 
 import librosa
 import numpy as np

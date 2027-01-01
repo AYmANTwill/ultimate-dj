@@ -14,7 +14,7 @@ from tkinter import filedialog, simpledialog
 
 from app.config import COLORS, load_config
 from app.engine import deezer, downloader, music_search, spotify
-from app.logger import log_error, log_info
+from app.logger import log_error
 from app.ui.checklist import CheckList
 from app.ui.fastlist import FastList
 from app.ui.helpers import UiThrottle, center_modal, font
@@ -816,7 +816,8 @@ class DownloadPage(ctk.CTkFrame):
             self.after(0, lambda: self._download_finished(paths, codec))
         except Exception as e:
             log_error("Direct download thread crashed", e)
-            self.after(0, lambda: self._set_status(f"Error: {e}", "error"))
+            self.after(0, lambda e=e: self._set_status(
+                f"Error: {e}", "error"))
             self.after(0, lambda: self._set_running(False))
 
     def _download_from_source(self, resolver, url, out, quality, codec,

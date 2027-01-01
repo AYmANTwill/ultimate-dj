@@ -12,8 +12,8 @@
 >
 > Légende : ✅ livré et stable · 🟡 partiel / en cours · 🔴 à faire · ⏸️ reporté
 >
-> Documents frères : [AUDIT.md](AUDIT.md) (santé 12 dimensions, point-in-time),
-> **Version 3D interactive : [PROJECT_MAP.html](PROJECT_MAP.html)** — double-clic,
+> Documents frères : [AUDIT.md](archive/AUDIT.md) (santé 12 dimensions, point-in-time),
+> **Version 3D interactive : [PROJECT_MAP.html](archive/PROJECT_MAP.html)** — double-clic,
 > s'ouvre dans le navigateur, 100 % offline (aucun CDN). Même snapshot de données.
 > Inclut l'**arbre de quêtes** (bouton ⚔ dans le header) : chaque chantier en
 > quête ✅/🟡/🔓/🔒 avec XP, dépendances, bloqueurs et prochaine quête recommandée.
@@ -297,9 +297,9 @@ attendu, pas un smell.
 
 ## 6. Carte d'avancement — les 13 items actifs
 
-Reprend les 3 sprints de [AUDIT.md](AUDIT.md) ; c'est CETTE table qui bouge
+Reprend les 3 sprints de [AUDIT.md](archive/AUDIT.md) ; c'est CETTE table qui bouge
 au fil des sessions. **Plan d'exécution détaillé des 4 chantiers actifs
-(A1, C1, C3, L5 + satellites A2-A4, C4) : [PLAN_CHANTIERS.md](PLAN_CHANTIERS.md).**
+(A1, C1, C3, L5 + satellites A2-A4, C4) : [PLAN_CHANTIERS.md](archive/PLAN_CHANTIERS.md).**
 
 ### Sprint A — « Réparer les dégâts » (sécurité fichiers)
 
@@ -364,7 +364,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 | 2026-12-31 | Structure, Sync, Discovery | **Structure v3** (`segmentation.py`) : lecture mesure par mesure, 0 à N drops, colonne `sections`, 1549/1549 morceaux décrits. **Grilles** (`beatgrid.py`) : Rekordbox en priorité, sinon calcul maison. **Sync** (`player.py`) : un seul flux audio, tempo et temps calés ; erreur ajoutée 0 à 3 ms sur 6 morceaux réels. **Discovery** reconstruit sur Deezer. **yt-dlp** mis à jour chaque jour (`deps.refresh_ytdlp`), bloqué à 2026.10.21 tant que Python reste en 3.10. Demon Days réparé (étiquette ID3 de 539 Ko), original dans `data/repair_originals/`. |
 | 2026-12-31 | Données justes : BPM, clés, compteurs | Suite de [AUDIT_2026-12-30.md](AUDIT_2026-12-30.md). BPM et clé copiés depuis Rekordbox en lecture seule (`rekordbox_bridge.import_analysis`, colonne `analysis_source`), 1446 morceaux sur 1549 ; nouveau `detect_bpm` sans paliers librosa pour les autres ; `CAMELOT_MAP` corrigée (0 clé « ? » restante) ; compteurs Home réels ; `C:\Music` ajouté, Live reconnaît 20/20 du set du 24/12. **Aucun scan n'appelle plus `write_tags`.** 1549 fichiers audio identiques (SHA-256) avant/après. Score complet sur les enchaînements réels : AUC 0,683 → 0,823. Un nouveau détecteur de clé a été essayé puis retiré (48/110 contre 54/110 pour l'ancien). |
 | 2026-07-02 | création | Snapshot initial v1.4. Tous sous-systèmes livrés sauf sprints A/B/C ci-dessus. L4 à loss 0.29 (données réelles), 582 paires L2, 1033/1066 embeddings, tray stabilisé, secrets keyring, matcher hybride livré. |
-| 2026-07-02 | plan | [PLAN_CHANTIERS.md](PLAN_CHANTIERS.md) créé pour les 4 chantiers actifs. Recon clé : `repair.inspect()` v1 rend « ok » sur les 363 WAV du bug v2 (corruption APRÈS le chunk data) → la v2 exige un walker de chunks RIFF. Ordre retenu : Phase 1 C3→L5→C4 (zéro risque fichier), Phase 2 C1 en continu, Phase 3 A4→A1→A2→A3 au GO user. |
+| 2026-07-02 | plan | [PLAN_CHANTIERS.md](archive/PLAN_CHANTIERS.md) créé pour les 4 chantiers actifs. Recon clé : `repair.inspect()` v1 rend « ok » sur les 363 WAV du bug v2 (corruption APRÈS le chunk data) → la v2 exige un walker de chunks RIFF. Ordre retenu : Phase 1 C3→L5→C4 (zéro risque fichier), Phase 2 C1 en continu, Phase 3 A4→A1→A2→A3 au GO user. |
 | 2026-07-02 | phase 1 | **C3 + L5-friction + C4 livrés** (+251/−22 sur 5 fichiers). C3 : `l4_verdict()` + 3 clés breakdown (library.py), bannière verdict popup + colonne L4 (mixer.py). L5 : touches F/D/X, encart « L4 doute » (active learning), delta votes/seuil dans le statut Settings. C4 : retrain post-rebuild gardé par opt-in + delta paires. Bonus : fix schéma `init_schema` (colonnes `source`/`audio_purged` manquantes → test cooccurrence cassé). pytest 14/14 ✅. Non commité. |
 | 2026-09-16 | Smoke-test complet 3 personas (HTML) | `tests/smoke_full.py` : 3 personas (Software Designer / Data Architect / DJ) proposent chacun leur plan, puis le runner exécute tout l'automatisable — **25/25 vert** : build headless des 10 pages, `center_modal`, `CheckList`, 8 imports engine, `init_schema` sur DB temp (6 tables), `build_set_filename`, `deck_state.reconstruct`, `midi.label`→« crossfader », `music_search` [both]. **9 tests manuels marqués** (matériel FLX4 / réseau yt-dlp / visuel) rendus à l'user. Dashboard HTML publié (artifact). Fix : bootstrap `sys.path` pour run direct. |
 | 2026-09-16 | Download : recherche par mots-clés (Spotify+Deezer) | Nouveau moteur `engine/music_search.py` : fusionne la recherche **Spotify + Deezer** (leurs moteurs gèrent déjà les fautes de frappe — vérifié en live : « one more tim », « bohemian rapsody queen », « meduza piece of your hart » tombent juste), **dédoublonne + classe** (un titre présent dans les 2 sources = quasi sûr → remonte en tête ; remixes/edits **gardés distincts** pour le DJ). UI page Download : barre 🔎 → résultats en **FastList cochable** (même patron ☑/☐ que la sélection playlist) → télécharge la sélection via `downloader.download_tracks_by_search`. 4 tests unitaires (offline, monkeypatch) + spike live + smoke headless (3 lignes) OK. Reste : test live clic→download (yt-dlp) par l'user. |

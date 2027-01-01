@@ -14,11 +14,9 @@ How it works:
 from __future__ import annotations
 
 import ctypes
-import os
 import shutil
 import subprocess
 import sys
-import time
 import uuid
 import webbrowser
 from ctypes import wintypes
@@ -28,7 +26,6 @@ from tkinter import messagebox
 import customtkinter as ctk
 
 from app.config import COLORS
-from app.ui import helpers
 
 
 SERVICES = [

@@ -14,7 +14,6 @@ import sys
 import time
 import tkinter as tk
 from tkinter import ttk
-from pathlib import Path
 
 # ── What we need ────────────────────────────────────────────────
 REQUIREMENTS = [

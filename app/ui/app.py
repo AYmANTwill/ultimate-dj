@@ -285,7 +285,7 @@ class App(ctk.CTk):
                     fg_color="transparent",
                     text_color=COLORS["text"],
                     hover_color=COLORS["bg_card"],
-                    command=lambda l=label: self._switch_page(l),
+                    command=lambda name=label: self._switch_page(name),
                 )
                 btn.pack(fill="x", padx=12, pady=2)
                 self._nav_buttons[label] = btn

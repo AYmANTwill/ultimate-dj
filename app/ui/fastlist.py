@@ -39,7 +39,7 @@ _styled_roots: set[int] = set()
 
 def _mix(hex_a: str, hex_b: str, t: float) -> str:
     """Linear blend between two #RRGGBB strings. t=0 → A, t=1 → B."""
-    a = hex_a.lstrip("#"); b = hex_b.lstrip("#")
+    a, b = hex_a.lstrip("#"), hex_b.lstrip("#")
     if len(a) != 6 or len(b) != 6:
         return hex_a
     ar, ag, ab = int(a[0:2], 16), int(a[2:4], 16), int(a[4:6], 16)
@@ -71,7 +71,6 @@ def _ensure_style(widget: tk.Widget) -> str:
     bg_card = COLORS.get("bg_card", "#1a1a35")
     bg_input = COLORS.get("bg_input", "#22224a")
     text = COLORS.get("text", "#e0e0e0")
-    text_dim = COLORS.get("text_dim", "#777")
     accent = COLORS.get("accent", "#00d4ff")
     bg_dark = COLORS.get("bg_dark", "#0f0f1a")
 

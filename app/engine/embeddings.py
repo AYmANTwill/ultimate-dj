@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import threading
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 import numpy as np
 
@@ -182,9 +182,9 @@ def _embed_lite(path: str) -> np.ndarray:
     bin_pts = np.clip(bin_pts, 0, N_FFT // 2)
     fb = np.zeros((N_MELS, N_FFT // 2 + 1), dtype=np.float32)
     for m in range(N_MELS):
-        l, c, r = bin_pts[m], bin_pts[m + 1], bin_pts[m + 2]
-        if c > l:
-            fb[m, l:c] = (np.arange(l, c) - l) / max(1, c - l)
+        low, c, r = bin_pts[m], bin_pts[m + 1], bin_pts[m + 2]
+        if c > low:
+            fb[m, low:c] = (np.arange(low, c) - low) / max(1, c - low)
         if r > c:
             fb[m, c:r] = (r - np.arange(c, r)) / max(1, r - c)
 

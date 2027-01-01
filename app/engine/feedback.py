@@ -40,11 +40,9 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
-from pathlib import Path
 from typing import Iterator
 
 from app.config import DATA_DIR
-from app.logger import log_warning
 
 
 _LOG_FILE = DATA_DIR / "feedback.jsonl"

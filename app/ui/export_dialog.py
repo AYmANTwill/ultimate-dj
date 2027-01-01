@@ -115,7 +115,7 @@ class ExportDialog(ctk.CTkToplevel):
                 export.export_serato_crate(self._tracks, path)
         except Exception as e:
             helpers.error("Erreur d'export",
-                           f"Impossible d'écrire le fichier.",
+                           "Impossible d'écrire le fichier.",
                            detail=str(e))
             return
 

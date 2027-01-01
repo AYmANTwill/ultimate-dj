@@ -4,7 +4,7 @@ Enregistre un set COMPLET :
   * ET chaque geste du contrôleur DDJ-FLX4 knob-par-knob (via MIDI +
     la SysEx de réveil, voie A) — même pendant que Rekordbox tourne.
 
-    python record_set.py
+    python tools/record_set.py
 
 Démarre-le AVANT ton set, mixe normalement dans Rekordbox, puis appuie
 sur Entrée pour arrêter et sauver le document dans data/recorded_sets/.
@@ -15,7 +15,7 @@ import re
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.config import DATA_DIR  # noqa: E402
 from app.engine import midi_recorder as mr  # noqa: E402

@@ -13,12 +13,12 @@ from pathlib import Path
 import customtkinter as ctk
 from tkinter import filedialog
 
-from app.config import COLORS, load_config
+from app.config import COLORS
 from app.engine.analyzer import analyze_track
 from app.engine.library import get_connection, upsert_track
 from app.logger import log_error, log_info
 from app.ui.fastlist import FastList
-from app.ui.helpers import UiThrottle, font
+from app.ui.helpers import UiThrottle
 
 
 class AnalyzePanel(ctk.CTkFrame):

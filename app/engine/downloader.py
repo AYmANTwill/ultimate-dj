@@ -16,7 +16,7 @@ import re
 import time
 import threading
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable
 
 from app.config import get_ffmpeg, get_node
 from app.logger import log_error, log_info, log_warning

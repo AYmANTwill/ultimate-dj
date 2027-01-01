@@ -11,7 +11,7 @@ Prerequisites
 
 Usage
 -----
-    python train_transition_model.py [--epochs 20] [--neg 5]
+    python tools/train_transition_model.py [--epochs 20] [--neg 5]
 
 Output
 ------
@@ -25,7 +25,7 @@ import argparse
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 

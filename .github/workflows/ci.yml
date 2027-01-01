@@ -22,10 +22,13 @@ jobs:
           pip install -r requirements.txt
           pip install pytest ruff
 
-      # Lint is informational for now — the codebase predates ruff
-      # enforcement. Flip continue-on-error off once the backlog is clean.
-      - name: Ruff (lint, non-blocking)
-        run: ruff check app/ tests/
+      # An undefined name once stopped library syncs without a word: these
+      # rules block the build.
+      - name: Ruff (errors and dead code)
+        run: ruff check . --select E4,E7,E9,F,W --ignore E701
+
+      - name: Ruff (advice)
+        run: ruff check .
         continue-on-error: true
 
       - name: Tests

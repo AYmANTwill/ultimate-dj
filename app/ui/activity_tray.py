@@ -18,7 +18,6 @@ sidebar header without overlapping the page content area.
 """
 from __future__ import annotations
 
-import threading
 from typing import Optional
 
 import customtkinter as ctk

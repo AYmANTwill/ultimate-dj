@@ -1,6 +1,6 @@
 """
 setlist.fm fallback — Plan B corpus source when 1001tracklists
-rate-limits us (risk #2 in docs/AUDIT.md; it fired on 2026-07-05).
+rate-limits us (risk #2 in docs/archive/AUDIT.md; it fired on 2026-07-05).
 
 REST API, no scraping, no Playwright: https://api.setlist.fm/rest/1.0
 Requires a free API key (https://www.setlist.fm/settings/api) stored in

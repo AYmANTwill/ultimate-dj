@@ -545,7 +545,7 @@ class SetlistPage(ctk.CTkFrame):
                 self.table.tree.see(iids[select_index])
 
         total_min = total_dur // 60
-        locked_n = sum(1 for (_, _, l) in self._setlist if l)
+        locked_n = sum(1 for (_, _, locked) in self._setlist if locked)
         suffix = f"  ·  {locked_n} verrouillé(s)" if locked_n else ""
         self.summary_label.configure(
             text=f"Total: {len(self._setlist)} tracks  |  "
