@@ -44,6 +44,25 @@ def test_tracks_with_a_plan_come_first_and_three_is_the_most(monkeypatch):
     assert asked == {"goal": "rest", "played": [{"path": "/x"}]}
 
 
+@pytest.mark.parametrize("goal, first", [
+    ("lift", "/up"), ("rest", "/down"), ("end", "/down"), ("hold", "/near")])
+def test_a_track_that_goes_against_the_goal_comes_last(monkeypatch, goal,
+                                                       first):
+    found = [({"path": "/up", "energy": 9.0}, 99),
+             ({"path": "/down", "energy": 1.0}, 98),
+             ({"path": "/near", "energy": 5.0}, 97)]
+    if goal == "lift":
+        found.reverse()
+        found[0][0]["energy"] = 4.5
+    monkeypatch.setattr("app.engine.library.find_transitions",
+                        lambda *a, **k: found)
+    monkeypatch.setattr("app.engine.library.get_connection", lambda: None)
+    monkeypatch.setattr(planner, "every_plan", lambda *a: [_plan()])
+    advice = copilot.advise({"path": "/now", "energy": 5.0}, [], goal)
+    assert advice[0].track["path"] == first
+    assert len(advice) == 3             # still shown when nothing else is left
+
+
 @pytest.fixture(scope="module")
 def root():
     import customtkinter as ctk

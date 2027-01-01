@@ -23,6 +23,7 @@ _EXITS = 3
 # named (a quarter of the moments, set of 2026-09-11).
 _BEHIND_S = 40.0
 _EARLIEST_S = 60.0           # nobody leaves a track just launched
+_STEADY = 2.0                # energy points: beyond, the floor is not held
 
 
 class Advice(NamedTuple):
@@ -54,18 +55,30 @@ def headline(plan: planner.Plan, exits: tuple[float, ...] = (),
             f"({plan.enters_on}) · {plan.technique}")
 
 
+def _against(goal: str, a: dict, b: dict) -> bool:
+    """Whether b takes the energy away from what was asked. Habits can
+    outweigh the goal in the ranking: a calm track after "raise"."""
+    step = float(b.get("energy") or 0) - float(a.get("energy") or 0)
+    if goal == "lift":
+        return step < 0
+    if goal in ("rest", "end"):
+        return step > 0
+    return goal == "hold" and abs(step) > _STEADY
+
+
 def advise(current: dict, played: list[dict], goal: str = "hold",
            since: float = 0.0,
            cues: dict[str, dict[int, float]] | None = None,
            position: float | None = None) -> list[Advice]:
-    """Best tracks first; those with a safe plan before those without.
+    """Best tracks first; those with a safe plan before those without, and
+    those that go against the goal only when nothing else is left.
     `since`: seconds since the history named the current track; `position`:
     seconds into it, when the controller tells."""
     from_here = (position if position is not None
                  else max(_EARLIEST_S, since - _BEHIND_S))
     from app.engine.library import find_transitions, get_connection
     from app.engine.rekordbox_bridge import _norm_path
-    planned, bare = [], []
+    planned, against, bare = [], [], []
     for track, score in find_transitions(get_connection(), current,
                                          _LOOKED_AT, played, goal=goal):
         ways = planner.every_plan(
@@ -75,8 +88,10 @@ def advise(current: dict, played: list[dict], goal: str = "hold",
         exits = tuple(sorted({
             w.leave_at for w in ways if (w.technique, w.enter_at)
             == (plan.technique, plan.enter_at)}))[:_EXITS] if plan else ()
-        (planned if plan else bare).append(Advice(
+        kind = (bare if plan is None
+                else against if _against(goal, current, track) else planned)
+        kind.append(Advice(
             track, round(score, 1), track.get("why", ""), plan, exits))
         if len(planned) == SHOWN:
             break
-    return (planned + bare)[:SHOWN]
+    return (planned + against + bare)[:SHOWN]

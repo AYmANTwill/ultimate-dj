@@ -20,6 +20,8 @@ from datetime import datetime, timezone
 # package — the project root is the parent of this tests/ directory.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from tests import conftest  # noqa: E402,F401  keeps the DJ's own log clean
+
 
 def run(name: str, fn) -> dict:
     try:
