@@ -35,8 +35,9 @@ _HOLD_GOALS = ("hold", "lift", "tease")
 # Lining up phrases is not enough: B drops where a part of A ends, so that
 # neither drops over the other nor leaves a hole (docs/METHODES_MIXAGE.md).
 _RELAY = "passage de relais"
-# Twill starts nearly every track from a hot cue. Pads 1 to 3 mark ways in;
-# 7 and 8 sit in the middle of tracks, their meaning is still to be asked.
+# Twill starts nearly every track from a hot cue, set track by track:
+# no pad has a fixed meaning: 1 to 3 are used here because they fall early in
+# the tracks. What each cue is for will come from the commented sets.
 _ENTRY_PADS = (1, 2, 3)
 _OWN_CUE = 6.0               # points: settles close calls, never more
 _SAME_PLACE_S = 0.15

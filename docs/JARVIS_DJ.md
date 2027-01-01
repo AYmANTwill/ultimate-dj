@@ -198,7 +198,9 @@ puis tempo, sauts et boucles la font avancer. Un seul set : ce sont des pistes.
 - **Boucle de 4 temps = sortie : à confirmer.** 19 passages sur 42 semblent finir
   boucle active. Mais le même bouton lance et arrête la boucle : un arrêt manqué
   inverse la suite. Sur 13 longues boucles, 3 seulement sont prouvées (sans elles,
-  le morceau serait fini) ; une de 231 s n'est pas crédible. À demander à Twill.
+  le morceau serait fini) ; une de 231 s n'est pas crédible. Twill dit sortir avec le
+  bouton : la lecture est donc la bonne, sauf appui manqué. Ses sets commentés
+  trancheront.
 - **Effets = mélange.** 93 % de ceux que la salle entend tombent quand les deux
   morceaux jouent.
 - **Sauts = morceau qui part.** 85 % dans sa dernière minute ; la salle en entend
@@ -207,7 +209,9 @@ puis tempo, sauts et boucles la font avancer. Un seul set : ce sont des pistes.
   nouvelle partie de B (38 %, contre 22 % au hasard), 8 fois sur 11 un drop.
   Trop peu de cas pour conclure.
 - **Hot cues de la bibliothèque** (538 morceaux) : pad 1 au début ; pad 7 vers 58 %
-  du morceau, près d'une fois sur deux dans un break. Sens du pad 7 à demander.
+  du morceau, près d'une fois sur deux dans un break. Réponse de Twill : chaque
+  cue est posé pour une raison propre au morceau, aucun pad n'a de sens fixe.
+  L'usage de chaque cue s'apprendra morceau par morceau.
 
 **Suivre l'aiguille en direct** : 4 053 gestes utiles sur 449 464, 16 ms par calcul.
 Place connue 67 % du temps si les boucles sont bien lues, 23 % si l'on se méfie de
