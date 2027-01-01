@@ -80,7 +80,8 @@ Si la semaine 6 ne montre aucun progrès, on change le protocole, pas ton rythme
    fichier son est rangé à côté du set.
 2. 🟡 Transcription sur le PC (`engine/commentary.py`) : écrite, justesse par-dessus
    la musique à mesurer.
-3. Écran d'après-set : les questions, et tes réponses à la voix.
+3. 🟡 Écran d'après-set : les questions sont prêtes (`engine/debrief.py`, 5 au plus,
+   une par type de geste) ; reste à les afficher et à enregistrer tes réponses.
 4. Fichiers plus légers : 74 Mo pour le set du 11/09, 41 Mo écrit de façon compacte
    (✅ nouveaux sets), 3 Mo s'il est compressé.
 

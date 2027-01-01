@@ -338,6 +338,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Questions d'après-set | `engine/debrief.py` : 5 questions au plus, tirées des gestes entendus (sauts, hot cue répété, boucle de sortie longue, passage très court ou très long). Le garde-fou de température lit Windows directement et met en pause s'il ne répond plus. |
 | 2027-01-01 | Méthodes de mixage, voix, travail discret | [METHODES_MIXAGE.md](METHODES_MIXAGE.md) : 20 masterclass lues, règles testées sur 1 289 sets. Planificateur : « passage de relais » et boucle réduite de moitié. Live : « Ma voix » (`engine/commentary.py`, Whisper hors ligne). `engine/discreet.py` : travaux de fond en priorité basse, en pause pendant un jeu, avec Rekordbox ouvert ou au-dessus de 90 °C. |
 | 2027-01-01 | Protocole des sets commentés | [PROTOCOLE_SETS.md](PROTOCOLE_SETS.md) : 4 sets par semaine pendant 3 mois, trois mots pendant, explications après, un set muet sur quatre comme examen. À construire : voix dans Live, transcription, questions d'après-set. |
 | 2027-01-01 | Lecture des gestes | `engine/set_story.py` retrouve où chaque morceau est entré, sorti et travaillé dans un set enregistré (42 passages sur 49 pour le 11/09). Pads de saut corrigés dans `deck_state` (arrière/avant, ±1 à ±8 temps). Le planificateur connaît la sortie en boucle de 4 temps. Repères d'ambiance gardés sur disque : plus 75 à 90 s de chargement du modèle. Étude du goût sur 3 856 enchaînements : ambiance 63,0 %, direction confirmée. |
