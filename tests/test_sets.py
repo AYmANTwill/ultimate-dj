@@ -213,8 +213,8 @@ def test_musicbrainz_keeps_what_came_before_a_refusal(conn):
     assert store.known(conn, "musicbrainz") == {"a"}
     busy = False
     assert musicbrainz.fetch_next(get, conn) == 1
+    assert musicbrainz.fetch_next(get, conn) == 0     # the quarter before
     assert asked == ["a", "b"]                   # nothing asked twice
-    assert musicbrainz.fetch_next(get, conn) is None
 
 
 # ── Traits ───────────────────────────────────────────────────────
@@ -270,3 +270,25 @@ def test_chroma_hears_the_notes():
     y = np.sin(2 * np.pi * 440 * t) + np.sin(2 * np.pi * 65.4 * t)
     shares = keys.chroma(y, 22050)
     assert shares[:12].argmax() == 9 and shares[12:].argmax() == 0   # A, C
+
+
+def test_musicbrainz_goes_by_quarter_and_never_past_its_limit(conn):
+    asked = []
+
+    def get(url, params):
+        dates = params["query"].split("date:")[1]
+        asked.append((dates, params["offset"]))
+        busy = dates.startswith("[2026-10")
+        return {"count": 900 if busy else 0,
+                "releases": [{"id": "known"}] * 25 if busy else []}
+    conn.execute("INSERT INTO sets (source, source_id, title, dj, date, "
+                 "styles, complete, links, raw, fetched_at) VALUES "
+                 "('musicbrainz', 'known', '', '', '', '[]', 1, '[\"g\"]', "
+                 "'', 0)")
+    while musicbrainz.fetch_next(get, conn) is not None:
+        pass
+    assert max(offset for _, offset in asked) + 25 == 500
+    first_pages = [dates for dates, offset in asked if offset == 0]
+    assert len(first_pages) == len(set(first_pages)) == 37 * 4
+    assert first_pages[0] == "[2026-10-01 TO 2026-12-31]"
+    assert first_pages[-1] == "[1990-01-01 TO 1990-03-31]"

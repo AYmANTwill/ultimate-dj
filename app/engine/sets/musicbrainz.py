@@ -6,21 +6,35 @@ import sqlite3
 
 from app.engine.sets import store
 from app.engine.sets.store import DjSet, SetTrack
+from app.logger import log_warning
 
 SOURCE = "musicbrainz"
 _API = "https://musicbrainz.org/ws/2/"
 _TASK = "musicbrainz:releases"
+_PAGE = 25
+# One search never gives more than this: asking beyond is refused (HTTP 400),
+# so each quarter is a search of its own (a year holds up to 900 mixes).
+_MOST = 500
+_QUARTERS = tuple(
+    f"[{year}-{first} TO {year}-{last}]" for year in range(2026, 1989, -1)
+    for first, last in (("10-01", "12-31"), ("07-01", "09-30"),
+                        ("04-01", "06-30"), ("01-01", "03-31")))
 
 
 def fetch_next(get, conn: sqlite3.Connection) -> int | None:
     """Store the next page of DJ-mix releases, None when done."""
-    offset, done = store.cursor(conn, _TASK)
-    if done:
+    for dates in _QUARTERS:
+        task = f"{_TASK}:{dates}"
+        offset, done = store.cursor(conn, task)
+        if not done:
+            break
+    else:
         return None
     start = int(offset or 0)
     listing = get(_API + "release", {
-        "query": 'secondarytype:"dj-mix" AND status:official',
-        "fmt": "json", "limit": 25, "offset": start})
+        "query": 'secondarytype:"dj-mix" AND status:official '
+                 f"AND date:{dates}",
+        "fmt": "json", "limit": _PAGE, "offset": start})
     already = store.known(conn, SOURCE)
     seen_groups = {r[0] for r in conn.execute(
         "SELECT json_extract(links, '$[0]') FROM sets WHERE source = ?",
@@ -37,8 +51,11 @@ def fetch_next(get, conn: sqlite3.Connection) -> int | None:
         store.save(conn, [parse(detail, group)])
         found += 1
     start += len(listing["releases"])
-    store.set_cursor(conn, _TASK, str(start),
-                     not listing["releases"] or start >= listing["count"])
+    if start >= _MOST and listing["count"] > _MOST:
+        log_warning(f"sets: musicbrainz {dates}: {listing['count']} mixes, "
+                    f"only {_MOST} can be listed")
+    store.set_cursor(conn, task, str(start), not listing["releases"]
+                     or start >= min(listing["count"], _MOST))
     return found
 
 
