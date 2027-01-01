@@ -134,6 +134,8 @@ class Recording:
         except OSError as e:
             return f"Échec de la sauvegarde : {e}", "error"
         self.saved = folder / name
+        if spoken:
+            commentary.write_later(self.saved)
         _remember_folder(str(folder))
         return f"■ Sauvé : {summary} → {name}", "success"
 

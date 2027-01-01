@@ -3,14 +3,20 @@ The DJ's spoken comments during a recorded set: captured next to the gestures,
 then written down on this computer. Nothing is sent anywhere.
 
     VoiceRecorder(device).start(path) / .stop()      FLAC, mono
-    speech(audio, rate)        -> [(start, end)] where someone talks
+    speech(audio)              -> [(start, end)] where someone talks
     transcribe(path)           -> [Remark(start, end, text)]
+    write_beside(set_file)     the same, kept in "<set>.paroles.txt"
+    python -m app.engine.commentary <set.json>      waits for a free computer
 
 Times are seconds since the recording began, the clock of the gestures.
 """
 from __future__ import annotations
 
+import json
+import os
 import queue
+import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import NamedTuple
@@ -25,10 +31,9 @@ _THREADS = 4
 _NO_SPEECH = 0.8
 _WHISPER_RATE = 16000
 _BLOCK_S = 0.1
-_FRAME_S = 0.03
-_OVER_FLOOR_DB = 10.0        # a voice close to the microphone stands out
+_VOICE_SURE = 0.35           # below the usual 0.5: a word missed is lost
 _MIN_SPEECH_S = 0.35
-_JOIN_S = 0.9                # a shorter silence is a breath, not the end
+_JOIN_S = 2.0                # a shorter silence is a breath, not the end
 _MARGIN_S = 0.3
 _LONGEST_S = 28.0            # Whisper listens thirty seconds at a time
 # Whisper spells the words of the trade better when it has just read them.
@@ -122,27 +127,30 @@ class VoiceRecorder:
         return self.path
 
 
-def speech(audio: np.ndarray, rate: int) -> list[tuple[float, float]]:
-    """Passages well above the usual noise of the room."""
-    size = int(rate * _FRAME_S)
-    count = len(audio) // size
-    if not count:
+def speech(audio: np.ndarray, rate: int = _WHISPER_RATE
+           ) -> list[tuple[float, float]]:
+    """Passages where someone talks, music or not (Silero's detector). Close
+    sentences stay together: Whisper needs the words around a short one."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    if len(audio) < rate * _MIN_SPEECH_S:
         return []
-    frames = audio[:count * size].reshape(count, size)
-    level = 10 * np.log10((frames ** 2).mean(axis=1) + 1e-10)
-    loud = level > max(np.percentile(level, 40) + _OVER_FLOOR_DB, -55.0)
-    edges = np.flatnonzero(np.diff(np.r_[False, loud, False].astype(int)))
-    found: list[list[float]] = []
-    for start, end in edges.reshape(-1, 2) * _FRAME_S:
-        if found and start - found[-1][1] < _JOIN_S \
-                and end - found[-1][0] < _LONGEST_S:
-            found[-1][1] = end
+    found = get_speech_timestamps(audio, VadOptions(
+        threshold=_VOICE_SURE, min_speech_duration_ms=int(1000 * _MIN_SPEECH_S),
+        min_silence_duration_ms=300, speech_pad_ms=int(1000 * _MARGIN_S),
+        max_speech_duration_s=_LONGEST_S), sampling_rate=rate)
+    return _together([(f["start"] / rate, f["end"] / rate) for f in found])
+
+
+def _together(passages: list[tuple[float, float]]
+              ) -> list[tuple[float, float]]:
+    joined: list[tuple[float, float]] = []
+    for start, end in passages:
+        if joined and start - joined[-1][1] < _JOIN_S \
+                and end - joined[-1][0] <= _LONGEST_S:
+            joined[-1] = (joined[-1][0], end)
         else:
-            found.append([start, end])
-    total = len(audio) / rate
-    return [(round(max(0.0, a - _MARGIN_S), 2),
-             round(min(total, b + _MARGIN_S), 2))
-            for a, b in found if b - a >= _MIN_SPEECH_S]
+            joined.append((start, end))
+    return [(round(a, 2), round(b, 2)) for a, b in joined]
 
 
 _whisper = None
@@ -181,9 +189,49 @@ def transcribe(path: str | Path) -> list[Remark]:
     audio, rate = sf.read(path, dtype="float32", always_2d=True)
     audio = soxr.resample(audio.mean(axis=1), rate, _WHISPER_RATE)
     remarks = []
-    for start, end in speech(audio, _WHISPER_RATE):
+    for start, end in speech(audio):
         text = _write_down(audio[int(start * _WHISPER_RATE):
                                  int(end * _WHISPER_RATE)])
         if text:
             remarks.append(Remark(start, end, text))
     return remarks
+
+
+def write_beside(set_file: Path) -> Path | None:
+    """Write down the voice of a saved set, on the clock of its gestures.
+    Kept apart from the set, which the DJ may be answering meanwhile."""
+    voice = json.loads(set_file.read_text(encoding="utf-8")).get("voice")
+    if not voice:
+        return None
+    offset = float(voice.get("offset_s") or 0)
+    lines = [f"{r.start + offset:.1f} | {int(r.start + offset) // 60}:"
+             f"{int(r.start + offset) % 60:02d} | {r.text}"
+             for r in transcribe(set_file.with_name(voice["file"]))]
+    target = set_file.with_suffix(".paroles.txt")
+    draft = set_file.with_suffix(".paroles.tmp")
+    draft.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.replace(draft, target)
+    log_info(f"commentary: {len(lines)} remarks in {target.name}")
+    return target
+
+
+def write_later(set_file: Path) -> bool:
+    """Start the transcription in a program of its own, so that closing the
+    app or playing again changes nothing."""
+    if not can_transcribe() or getattr(sys, "frozen", False):
+        log_info("commentary: no Whisper here, the voice is kept as sound")
+        return False
+    subprocess.Popen(
+        [sys.executable, "-m", "app.engine.commentary", str(set_file)],
+        cwd=Path(__file__).resolve().parents[2],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return True
+
+
+if __name__ == "__main__":
+    from app.engine import discreet
+    # This laptop is never cool: only games and Rekordbox make it wait.
+    discreet.settle(mind_heat=False)
+    discreet.wait_until_free(lambda: False)
+    write_beside(Path(sys.argv[1]))

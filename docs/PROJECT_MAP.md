@@ -338,6 +338,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Transcription vérifiée | Détecteur de voix Silero et Whisper allégé : voix trouvée même à volume égal avec de la hard techno. Les phrases du DJ s'écrivent seules à côté du set (`<set>.paroles.txt`). Étude du goût sur 13 836 enchaînements : 62,8 %, plafond confirmé. |
 | 2027-01-01 | Plafond du goût général | Sur 9 106 enchaînements, l'ambiance reste le meilleur guide (61,2 %), mais ni plus de données ni une comparaison apprise ne font mieux. Priorité déplacée vers la partie jouée et les raisons du DJ. Live pose les questions après la sauvegarde et garde les réponses (`ui/debrief_dialog.py`). |
 | 2027-01-01 | Questions d'après-set | `engine/debrief.py` : 5 questions au plus, tirées des gestes entendus (sauts, hot cue répété, boucle de sortie longue, passage très court ou très long). Le garde-fou de température lit Windows directement et met en pause s'il ne répond plus. |
 | 2027-01-01 | Méthodes de mixage, voix, travail discret | [METHODES_MIXAGE.md](METHODES_MIXAGE.md) : 20 masterclass lues, règles testées sur 1 289 sets. Planificateur : « passage de relais » et boucle réduite de moitié. Live : « Ma voix » (`engine/commentary.py`, Whisper hors ligne). `engine/discreet.py` : travaux de fond en priorité basse, en pause pendant un jeu, avec Rekordbox ouvert ou au-dessus de 90 °C. |

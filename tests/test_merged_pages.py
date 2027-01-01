@@ -117,6 +117,8 @@ def test_the_voice_is_off_until_asked(live, tmp_path):
 def test_the_voice_is_saved_beside_the_set(live, monkeypatch, tmp_path):
     from app.engine import commentary
     monkeypatch.setattr(commentary, "VoiceRecorder", _FakeVoice)
+    later = []
+    monkeypatch.setattr(commentary, "write_later", later.append)
     live.mic_menu.set("Buds")
     live.voice_switch.select()
     live._set_voice()
@@ -128,6 +130,7 @@ def test_the_voice_is_saved_beside_the_set(live, monkeypatch, tmp_path):
     doc = json.loads(saved.read_text(encoding="utf8"))
     assert doc["voice"]["file"] == saved.with_suffix(".flac").name
     assert saved.with_suffix(".flac").read_bytes() == b"voice"
+    assert later == [saved]
     assert not list((tmp_path / "data").rglob("*.flac"))
 
 

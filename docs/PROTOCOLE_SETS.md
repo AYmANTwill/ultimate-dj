@@ -78,8 +78,12 @@ Si la semaine 6 ne montre aucun progrès, on change le protocole, pas ton rythme
 
 1. ✅ Bouton « Ma voix » dans Live, éteint par défaut, calé sur les gestes. Le
    fichier son est rangé à côté du set.
-2. 🟡 Transcription sur le PC (`engine/commentary.py`) : écrite, justesse par-dessus
-   la musique à mesurer.
+2. ✅ Transcription sur le PC (`engine/commentary.py`) : commence seule une fois
+   Rekordbox fermé, et range tes phrases avec leur heure dans `<set>.paroles.txt`.
+   Essai avec une voix de synthèse sur de la hard techno : les 5 passages trouvés
+   même à volume égal ; texte juste avec une voix plus forte que la musique
+   (12 dB), une erreur à 3 dB. Environ 15 s par passage. Reste à essayer ta vraie
+   voix avec les Buds.
 3. ✅ Écran d'après-set : 5 questions au plus dans Live après la sauvegarde, réponses
    au clavier gardées dans le fichier du set. Réponses à la voix : plus tard.
 4. Fichiers plus légers : 74 Mo pour le set du 11/09, 41 Mo écrit de façon compacte
