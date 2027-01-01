@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from app.engine import discreet
 from app.engine.sets import mixesdb, musicbrainz, store, youtube
 from app.logger import log_info, log_warning
 
@@ -169,6 +170,7 @@ def main() -> None:
                                  "identify", "traits"])
     parser.add_argument("--minutes", type=float, default=60)
     args = parser.parse_args()
+    discreet.settle()
     for source in args.sources:
         if source == "identify":
             print(identify(args.minutes), flush=True)

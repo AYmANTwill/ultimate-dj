@@ -11,6 +11,7 @@ numba>=0.66                 # librosa's jit dep — older numba rejects
                             # NumPy 2.2 and kills librosa.load entirely
 numpy>=1.24.0
 soundfile>=0.12.0
+faster-whisper>=1.2.1                  # spoken comments of recorded sets, offline
 sounddevice>=0.4.6
 mutagen>=1.47.0
 

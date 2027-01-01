@@ -26,7 +26,7 @@ from typing import NamedTuple
 import numpy as np
 
 from app.config import get_ffmpeg
-from app.engine import deezer, identity, keys, mood
+from app.engine import deezer, discreet, identity, keys, mood
 from app.logger import log_warning
 
 _SCHEMA = """
@@ -176,6 +176,7 @@ def collect(conn: sqlite3.Connection, over) -> int:
     total = 0
     with ThreadPoolExecutor(_FETCHERS) as pool:
         while not over():
+            discreet.wait_until_free(over)
             store.identify(conn, 2000)
             queue = wanted(conn, 40 * _BATCH)
             batches = [queue[i:i + _BATCH]
@@ -186,6 +187,7 @@ def collect(conn: sqlite3.Connection, over) -> int:
             for following in [*batches[1:], []]:
                 if not coming:
                     break
+                discreet.wait_until_free(over)
                 answers = [f.result() for f in coming]
                 # The next batch is fetched while this one is listened to.
                 coming = [] if over() else [pool.submit(_attempt, r)

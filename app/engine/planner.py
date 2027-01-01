@@ -27,6 +27,9 @@ _LEAD_BARS = 4               # time the DJ needs to get ready
 _HOLD_LOOP = "boucle jusqu'au drop"
 _HOLD_BARS = (8, 64)
 _HOLD_GOALS = ("hold", "lift", "tease")
+# Lining up phrases is not enough: B drops where a part of A ends, so that
+# neither drops over the other nor leaves a hole (docs/METHODES_MIXAGE.md).
+_RELAY = "passage de relais"
 _LATER = 0.8                 # a drop that comes later serves a little less
 
 
@@ -117,6 +120,24 @@ class _Track:
         return 0 if drop is None else round(
             (drop - section["start"]) / self.bar_length())
 
+    def bars_left(self, seconds: float) -> int:
+        """Bars before the part playing at `seconds` gives way to another."""
+        section = self.section_at(seconds + 0.05)
+        return 0 if section is None else round(
+            (section["end"] - seconds) / self.bar_length())
+
+    def relays(self, after: float, to_drop: int) -> list[tuple[float, dict]]:
+        """Moments a whole number of phrases into a part, `to_drop` bars
+        before it ends."""
+        found = []
+        for s in self.sections:
+            into = s["bars"] - to_drop
+            moment = s["end"] - to_drop * self.bar_length()
+            if (to_drop and into > 0 and into % _PHRASE_BARS == 0
+                    and moment >= after and self.on_beat(moment)):
+                found.append((moment, s))
+        return found
+
     def entries(self) -> list[dict]:
         return [s for s in self.sections if self.on_beat(s["start"])
                 and s["label"] != "outro"]
@@ -148,8 +169,8 @@ _ENTER_ON = {
 
 
 def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
-               bars: int, keys_fit: bool, to_drop: int = 0
-               ) -> tuple[str, str]:
+               bars: int, keys_fit: bool, to_drop: int = 0,
+               a_left: int = 0) -> tuple[str, str]:
     """(technique, reason)"""
     if link.loop_a:
         way = "accélérer" if link.ratio > 1 else "ralentir"
@@ -157,9 +178,12 @@ def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
                 f"{link.loop_a} temps de A durent {link.beats_b} temps de B")
     if link.ratio != 1:
         return link.name, "changer d'univers en gardant la pulsation"
-    if (goal in _HOLD_GOALS and leaving
-            and _HOLD_BARS[0] <= to_drop <= _HOLD_BARS[1]
-            and leaving["bars"] < to_drop):
+    waits = (goal in _HOLD_GOALS
+             and _HOLD_BARS[0] <= to_drop <= _HOLD_BARS[1])
+    if waits and a_left == to_drop:
+        return _RELAY, ("la partie de A s'arrête là où le drop de B commence : "
+                        "pas de trou, pas de drops qui s'écrasent")
+    if waits and leaving and a_left < to_drop:
         return _HOLD_LOOP, ("A changerait avant le drop de B : la boucle le "
                             "tient en place, puis il disparaît sur le drop")
     if goal == "shock":
@@ -177,8 +201,8 @@ def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
     return "écho puis coupe", "peu de place commune : cacher le changement"
 
 
-def _steps(technique: str, link: Bridge, bars: int,
-           stretch: float) -> tuple[str, ...]:
+def _steps(technique: str, link: Bridge, bars: int, stretch: float,
+           goal: str = "hold") -> tuple[str, ...]:
     steps = []
     if abs(stretch) >= 0.001:
         steps.append(f"régler B à {100 * stretch:+.1f} % de tempo")
@@ -195,8 +219,16 @@ def _steps(technique: str, link: Bridge, bars: int,
         steps += ["sur A, au début de la phrase : 4 BEAT/EXIT, boucle de "
                   "4 temps",
                   "lancer B, grave coupé",
+                  *(("2 mesures avant le drop : réduire la boucle de moitié, "
+                     "deux fois, pour tendre",)
+                    if goal in ("lift", "tease") else ()),
                   f"{bars} mesures plus tard, le drop de B tombe : sortir A "
                   "et rendre le grave à B"]
+    elif technique == _RELAY:
+        steps += [f"lancer B, grave coupé, {bars} mesures avant la fin de la "
+                  "partie de A",
+                  "sur le drop de B : couper le grave de A, rendre celui de B",
+                  "sortir A"]
     elif technique == "coupe franche":
         steps.append("couper A et lancer B sur le premier temps")
     elif technique == "écho puis coupe":
@@ -233,18 +265,21 @@ def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
     step = right.energy - left.energy
     mood_fit = max(0.0, 1 - abs(step - _wanted_step(goal)) / 4)
     found: list[Plan] = []
-    for moment, starting in left.exits(now + _LEAD_BARS * bar):
-        for enter in right.entries():
+    ready = now + _LEAD_BARS * bar
+    for enter in right.entries():
+        to_drop = right.bars_to_drop(enter)
+        for moment, starting in (left.exits(ready)
+                                 + left.relays(ready, to_drop)):
             bars = _overlap(enter, left.duration - moment, bar)
             # The section of A heard during the overlap is the one starting.
-            to_drop = right.bars_to_drop(enter)
             technique, reason = _technique(goal, link, starting, enter, bars,
-                                           fit, to_drop)
+                                           fit, to_drop,
+                                           left.bars_left(moment))
             lands_on = enter["label"]
-            if technique == _HOLD_LOOP:
+            if technique in (_HOLD_LOOP, _RELAY):
                 bars, lands_on = to_drop, "drop"
             if technique in ("mélange long", "échange de basses",
-                             _HOLD_LOOP) \
+                             _HOLD_LOOP, _RELAY) \
                     and left.vocal >= 75 and right.vocal >= 75:
                 continue                         # two singers at once
             wanted = _ENTER_ON[goal]
@@ -260,7 +295,7 @@ def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
             found.append(Plan(
                 technique, moment, enter["start"], bars, link,
                 enter["label"], round(score, 1), reason,
-                _steps(technique, link, bars, link.stretch)))
+                _steps(technique, link, bars, link.stretch, goal)))
     found.sort(key=lambda p: (-p.score, p.leave_at, p.enter_at))
     kept: list[Plan] = []
     for plan in found:                           # three different ideas

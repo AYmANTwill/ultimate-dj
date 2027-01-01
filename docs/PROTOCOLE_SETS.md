@@ -70,16 +70,19 @@ Si la semaine 6 ne montre aucun progrès, on change le protocole, pas ton rythme
 
 ## Matériel
 
-- Un micro près de la bouche (écouteurs avec micro, micro-cravate). Celui du PC
-  capterait surtout la musique.
+- Tes Galaxy Buds 4 Pro : micro près de la bouche. Connecte-les **avant** d'ouvrir
+  l'app, puis choisis-les dans Live. Vérifie que Rekordbox sort toujours sur le FLX4.
 - Ta voix reste sur ton PC.
 
 ## À construire avant la reprise
 
-1. Bouton « Ma voix » dans Live, éteint par défaut, calé sur les gestes.
-2. Transcription sur le PC, avec l'heure de chaque phrase.
+1. ✅ Bouton « Ma voix » dans Live, éteint par défaut, calé sur les gestes. Le
+   fichier son est rangé à côté du set.
+2. 🟡 Transcription sur le PC (`engine/commentary.py`) : écrite, justesse par-dessus
+   la musique à mesurer.
 3. Écran d'après-set : les questions, et tes réponses à la voix.
-4. Fichiers plus légers : le set du 11/09 pèse 74 Mo, 3 Mo une fois compressé.
+4. Fichiers plus légers : 74 Mo pour le set du 11/09, 41 Mo écrit de façon compacte
+   (✅ nouveaux sets), 3 Mo s'il est compressé.
 
 ## Sources
 

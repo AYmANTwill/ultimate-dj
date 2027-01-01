@@ -9,9 +9,11 @@ import customtkinter as ctk
 from app.config import COLORS
 from app.engine.live import LiveSession
 from app.logger import log_warning
-from app.ui.recorder import Recording
+from app.engine import commentary
+from app.ui.recorder import Recording, remember_voice, voice_settings
 
 _REFRESH_MS = 1000
+_DEFAULT_MICROPHONE = "Micro par défaut"
 
 
 class LivePage(ctk.CTkFrame):
@@ -36,6 +38,7 @@ class LivePage(ctk.CTkFrame):
             fg_color=COLORS["bg_card"], hover_color=COLORS["error"],
             text_color=COLORS["text"], command=self._toggle_recording)
         self.rec_btn.pack(side="right", padx=(0, 8))
+        self._build_voice(head)
 
         lines = ctk.CTkFrame(self, fg_color="transparent")
         lines.pack(fill="x", padx=18, pady=(0, 6))
@@ -81,6 +84,37 @@ class LivePage(ctk.CTkFrame):
             self.body, fg_color=COLORS["bg_card"], corner_radius=8)
 
         self.after(_REFRESH_MS, self._tick)
+
+    def _build_voice(self, head):
+        """Spoken comments: off until the DJ asks for them."""
+        wanted, microphone = voice_settings()
+        try:
+            names = commentary.microphones()
+        except Exception as e:
+            log_warning(f"live page: microphones: {e}")
+            names = []
+        self.mic_menu = ctk.CTkOptionMenu(
+            head, values=[_DEFAULT_MICROPHONE, *names], width=190,
+            fg_color=COLORS["bg_card"], button_color=COLORS["bg_card"],
+            text_color=COLORS["text"], command=lambda _name: self._set_voice())
+        self.mic_menu.set(microphone or _DEFAULT_MICROPHONE)
+        self.voice_switch = ctk.CTkSwitch(
+            head, text="Ma voix", text_color=COLORS["text"],
+            progress_color=COLORS["accent"], command=self._set_voice)
+        if wanted:
+            self.voice_switch.select()
+            self.mic_menu.pack(side="right", padx=(0, 12))
+        self.voice_switch.pack(side="right", padx=(0, 8))
+
+    def _set_voice(self):
+        wanted = bool(self.voice_switch.get())
+        name = self.mic_menu.get()
+        remember_voice(wanted, "" if name == _DEFAULT_MICROPHONE else name)
+        if wanted and not self.mic_menu.winfo_manager():
+            self.mic_menu.pack(side="right", padx=(0, 12),
+                               before=self.voice_switch)
+        elif not wanted:
+            self.mic_menu.pack_forget()
 
     @staticmethod
     def _title(parent, text: str) -> ctk.CTkLabel:
@@ -151,10 +185,12 @@ class LivePage(ctk.CTkFrame):
 
     def _render_recording(self):
         minutes, seconds = divmod(int(self.recording.elapsed()), 60)
+        voice = self.recording.voice_state()
         self.rec_status.configure(
             text=f"● {minutes}:{seconds:02d} — {self._recording_what} · "
                  f"{len(self.recording.tracks)} morceaux · "
-                 f"{sum(self.recording.controls.values())} gestes",
+                 f"{sum(self.recording.controls.values())} gestes"
+                 + (f" · {voice}" if voice else ""),
             text_color=COLORS["success"])
         for name, count in sorted(self.recording.controls.items(),
                                   key=lambda item: -item[1]):

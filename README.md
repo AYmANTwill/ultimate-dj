@@ -445,6 +445,8 @@ where the L1 and L4 signals brought no measurable gain on real sets.
   where to enter, which technique and why, checked on the beat grids.
 - **Recorded sets read back** — from the controller's moves and the hot cues,
   where each track was entered, left and worked.
+- **Spoken comments** — Live records the DJ's voice beside the set, on this
+  computer only; the mixing methods come from [docs/METHODES_MIXAGE.md](docs/METHODES_MIXAGE.md).
 
 ### Editions
 - **Full** — everything below.

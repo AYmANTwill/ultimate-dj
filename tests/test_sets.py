@@ -252,6 +252,7 @@ def test_traits_are_measured_and_the_missing_remembered(conn, monkeypatch):
             recording[0], 7, 200.0, np.zeros(1))
 
     monkeypatch.setattr(traits, "fetch", fetch)
+    monkeypatch.setattr(traits.discreet, "wait_until_free", lambda over: None)
     monkeypatch.setattr(traits, "measure", lambda p: (140.0, "[]", b""))
     monkeypatch.setattr(traits, "listen", lambda previews: [
         b"" for _ in previews])

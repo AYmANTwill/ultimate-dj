@@ -56,6 +56,11 @@ def live(root, monkeypatch, tmp_path):
     monkeypatch.setattr(recorder.mr, "available", lambda: True)
     monkeypatch.setattr(recorder.mr, "find_controller", lambda: "FLX4")
     monkeypatch.setattr(recorder, "_SaveDialog", FakeDialog)
+    monkeypatch.setattr(recorder, "DATA_DIR", tmp_path / "data")
+    settings = {}
+    monkeypatch.setattr(recorder, "load_config", lambda: dict(settings))
+    monkeypatch.setattr(recorder, "save_config", settings.update)
+    monkeypatch.setattr(page.commentary, "microphones", lambda: ["Buds"])
     monkeypatch.setattr(recorder, "_remember_folder", lambda folder: None)
     widget = page.LivePage(root)
     monkeypatch.setattr(widget, "wait_window", lambda dialog: None)
@@ -78,6 +83,57 @@ def test_recording_from_live_saves_tracks_and_gestures(live, root, tmp_path):
     assert len(saved) == 1 and "2026-12-31" in saved[0].name
     doc = json.loads(saved[0].read_text(encoding="utf8"))
     assert len(doc["tracks"]) == 1 and doc["gestures"][0]["ctrl"]
+
+
+class _FakeVoice:
+    level, heard = 0.5, True
+
+    def __init__(self, device):
+        self.device = device
+
+    def start(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"voice")
+        self.path = path
+        return self.device == "Buds"
+
+    def stop(self):
+        return self.path
+
+
+def test_the_voice_is_off_until_asked(live, tmp_path):
+    live._toggle_recording()
+    assert live.recording.voice_state() == ""
+    live._toggle_recording()
+    assert not list(tmp_path.rglob("*.flac"))
+
+
+def test_the_voice_is_saved_beside_the_set(live, monkeypatch, tmp_path):
+    from app.engine import commentary
+    monkeypatch.setattr(commentary, "VoiceRecorder", _FakeVoice)
+    live.mic_menu.set("Buds")
+    live.voice_switch.select()
+    live._set_voice()
+    live._toggle_recording()
+    live._render_recording()
+    assert "voix ●" in live.rec_status.cget("text")
+    live._toggle_recording()
+    saved = next(tmp_path.glob("*.json"))
+    doc = json.loads(saved.read_text(encoding="utf8"))
+    assert doc["voice"]["file"] == saved.with_suffix(".flac").name
+    assert saved.with_suffix(".flac").read_bytes() == b"voice"
+    assert not list((tmp_path / "data").rglob("*.flac"))
+
+
+def test_a_missing_microphone_is_said_and_the_set_goes_on(live, monkeypatch):
+    from app.engine import commentary
+    monkeypatch.setattr(commentary, "VoiceRecorder", _FakeVoice)
+    live.voice_switch.select()
+    live._set_voice()
+    live._toggle_recording()
+    assert live.recording.is_running()
+    assert "micro absent" in live.recording.voice_state()
+    live._toggle_recording()
 
 
 def test_library_switches_to_analysis_and_back(root, monkeypatch):

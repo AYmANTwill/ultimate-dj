@@ -93,6 +93,27 @@ def test_no_exit_loop_without_a_drop_ahead():
                for p in planner.plans(_track(140), flat, "hold", limit=9))
 
 
+def test_the_relay_drops_where_a_part_ends():
+    a = _track(140, labels=[("intro", 16), ("groove", 64), ("groove", 64)])
+    b = _track(140)                              # its drop comes after 16 bars
+    plan = next(p for p in planner.plans(a, b, "hold", limit=9)
+                if p.technique == planner._RELAY)
+    bar = 240 / 140
+    ends = {round(s["end"], 1) for s in json.loads(a["sections"])}
+    assert round(plan.leave_at + plan.bars * bar, 1) in ends
+    assert plan.enters_on == "intro" and plan.bars == 16
+
+
+def test_the_loop_tightens_only_to_raise_the_tension():
+    short = _track(140, labels=[("intro", 16), ("drop", 32), ("break", 8),
+                                ("drop", 8), ("groove", 32)])
+    for goal, tight in (("hold", False), ("lift", True)):
+        plan = next(p for p in planner.plans(short, _track(140), goal, now=60,
+                                             limit=9)
+                    if p.technique == planner._HOLD_LOOP)
+        assert any("moitié" in step for step in plan.steps) is tight
+
+
 def test_energy_serves_the_goal():
     a = _track(140, energy=6)
     up, down = _track(140, energy=7.5), _track(140, energy=3.5)
@@ -112,7 +133,7 @@ def test_a_tempo_change_explains_the_loop():
 def test_two_singers_are_never_layered():
     a, b = _track(140, vocal=90), _track(140, vocal=90)
     assert all(p.technique not in ("mélange long", "échange de basses",
-                                   planner._HOLD_LOOP)
+                                   planner._HOLD_LOOP, planner._RELAY)
                for p in planner.plans(a, b, "hold", limit=9))
 
 

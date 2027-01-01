@@ -47,7 +47,7 @@ crossfader · plan de transition selon 8 intentions (sortie, entrée, technique,
 
 **Live** (Record y est intégré) : morceau joué détecté · suggestions avec raison ·
 déroulé du set · message clair quand un dossier manque à la bibliothèque · bouton
-« Enregistrer le set » : morceaux + gestes du contrôleur, fenêtre de sauvegarde
+« Enregistrer le set » : morceaux + gestes du contrôleur + voix du DJ (au choix), fenêtre de sauvegarde
 (dossier, nom, date et numéro automatiques).
 
 **Library** : tri, filtres, recherche · BPM, clé, Camelot, kbps · Sync · édition
