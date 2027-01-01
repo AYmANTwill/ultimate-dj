@@ -285,7 +285,9 @@ au démarrage ou à Sync Library : avant, l'app gardait pour toujours celle du p
    suffiront donc pour apprendre celle de Twill.
    Étude des 219 010 sets et de deux enregistrements : [ETUDE_SETS.md](ETUDE_SETS.md). Les
    paires sont personnelles (26 % chez le même DJ, 9 % chez un autre, 7 % au hasard), et
-   les basses de B arrivent sur son drop. Six changements proposés, à faire juger.
+   les basses de B arrivent sur son drop. Six changements proposés, à faire juger. Twill,
+   lui, rend les basses plus tôt et laisse les deux jouer 65 % du temps : question
+   ajoutée au bilan d'après-set (`debrief`).
 5. **Oreille en direct** : MIDI relié à la petite fenêtre (`engine/follower.py`),
    qui compte alors les mesures avant la sortie. Set du 11/09 rejoué : place donnée
    74 % du temps, sûre 32 % (doute sur les boucles). À essayer avec le vrai FLX4.

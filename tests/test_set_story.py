@@ -104,6 +104,28 @@ def test_sync_changes_how_fast_the_track_runs():
     assert plays[1].leave_at == pytest.approx(40 * 120 / 100)
 
 
+def _two_plays():
+    return [set_story.Play("/a", "a", 1, 0, [], 0.0, 100.0),
+            set_story.Play("/b", "b", 2, 0, [], 40.0, 200.0)]
+
+
+def test_two_basses_are_timed_from_the_faders_and_the_knobs():
+    hands = [_turn(0, "volume D1", 127), _turn(0, "volume D2", 127),
+             _turn(0, "EQ low D2", 0), _turn(60, "EQ low D2", 64),
+             _turn(90, "EQ low D1", 10)]
+    assert set_story.double_bass(hands, _two_plays()) == [(60.0, 30.0)]
+
+
+@pytest.mark.parametrize("hands, expected", [
+    ([], [(40.0, 60.0)]),                                 # until A is gone
+    ([_turn(0, "EQ low D1", 0)], []),
+    ([_turn(70, "crossfader", 127)], [(40.0, 30.0)]),     # A is muted
+    ([_turn(50, "volume D2", 0)], [(40.0, 10.0)])])
+def test_two_basses_stop_when_one_track_cannot_be_heard(hands, expected):
+    start = [_turn(0, "volume D1", 127), _turn(0, "volume D2", 127)]
+    assert set_story.double_bass([*start, *hands], _two_plays()) == expected
+
+
 def test_no_place_is_invented_without_a_hot_cue():
     gestures = [_turn(0, "volume D1", 127), _press(1, "LOAD D1"),
                 _press(5, "PLAY D1"), _press(20, "RELOOP D1"),

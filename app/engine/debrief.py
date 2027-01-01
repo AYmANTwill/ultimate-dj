@@ -18,8 +18,10 @@ LIMIT = 5
 _BURST_GAP_S = 3.0
 _BURST_MOVES = 4
 _LONG_LOOP_S = 45.0
+_MISREAD_LOOP_S = 150.0      # longest real wait measured: 107 s
 _SHORT_PLAY_S = 75.0
 _LONG_PLAY_S = 240.0
+_TWO_BASSES_S = 30.0         # courses allow a few bars, 30 s is a choice
 
 
 _LABELS = re.compile(r"\s*(\[[^\]]*\]|\([^)]*(free|download|dl)[^)]*\))\s*",
@@ -74,7 +76,7 @@ def _about(play: Play) -> list[Question]:
     loops = [m for m in play.moves if m.action.startswith("loop")]
     if loops and loops[-1].action != "loop exit":
         held = play.heard_until - loops[-1].t
-        if held >= _LONG_LOOP_S:
+        if _LONG_LOOP_S <= held <= _MISREAD_LOOP_S:
             ask(loops[-1].t, "exit loop", f"ta boucle tourne {held:.0f} s "
                 "avant que le morceau parte : attendre le drop du suivant, "
                 "garder l'élan, ou chercher le morceau d'après ?", held)
@@ -88,6 +90,21 @@ def _about(play: Play) -> list[Question]:
     return found
 
 
+def _about_basses(stretches: list[tuple[float, float]],
+                  plays: list[Play]) -> list[Question]:
+    found = []
+    for t, lasted in stretches:
+        arriving = max((p for p in plays if p.heard_from <= t),
+                       key=lambda p: p.heard_from, default=None)
+        if lasted >= _TWO_BASSES_S and arriving:
+            found.append(Question(
+                t, "two basses", arriving.title, f"À {_clock(t)}, quand "
+                f"« {_short(arriving.title)} » arrive, les deux basses jouent "
+                f"ensemble {lasted:.0f} s : tu voulais ce poids, ou tu ne "
+                "l'as pas remarqué ?", lasted))
+    return found
+
+
 def of_recording(recording: dict) -> list[Question]:
     """Questions about a set just saved. Reads the library and Rekordbox's
     hot cues; slow enough to be called from a thread."""
@@ -97,13 +114,19 @@ def of_recording(recording: dict) -> list[Question]:
     stored = rekordbox_bridge.hot_cues()
     cues = {row["path"]: stored.get(rekordbox_bridge._norm_path(row["path"]),
                                     {}) for row in rows}
-    return questions(set_story.read(
-        recording["gestures"], set_story.tracks_of(recording, rows, cues)))
+    gestures = recording["gestures"]
+    plays = set_story.read(
+        gestures, set_story.tracks_of(recording, rows, cues))
+    return questions(plays, basses=set_story.double_bass(gestures, plays))
 
 
-def questions(plays: list[Play], limit: int = LIMIT) -> list[Question]:
-    """One per pattern first, then the next most striking ones."""
+def questions(plays: list[Play], limit: int = LIMIT,
+              basses: list[tuple[float, float]] = ()) -> list[Question]:
+    """One per pattern first, then the next most striking ones. `basses`:
+    the stretches with two basses, (start, seconds)."""
     by_kind: dict[str, list[Question]] = {}
+    if heavy := _about_basses(basses, plays):
+        by_kind["two basses"] = heavy
     for play in plays:
         for question in _about(play):
             by_kind.setdefault(question.kind, []).append(question)

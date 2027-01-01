@@ -25,6 +25,7 @@ _HISTORY_LAG_MAX_S = 180.0
 _VOLUME_HEARD = 20           # of 127
 _FADER_EDGE = 6              # crossfader this close to one side mutes the other
 _HEARD_MIN_S = 4.0           # shorter is a scratch or a check, not a passage
+_BASS_UP = 32                # of 127, 64 = untouched
 _LOOP_BEATS = 4
 # The button that starts a loop also ends it: one missed way out and every
 # later press reads backwards. Past this, the place is in doubt until the next
@@ -190,6 +191,44 @@ def read(gestures: list[dict], tracks: list[dict]) -> list[Play]:
     plays, _, _ = _follow(gestures, tracks)
     return [p for p in plays if p.heard_from is not None
             and p.heard_until - p.heard_from >= _HEARD_MIN_S]
+
+
+def double_bass(gestures: list[dict], plays: list[Play]
+                ) -> list[tuple[float, float]]:
+    """(start, seconds) of every stretch where the room heard two tracks with
+    both basses up. Read from the faders and the low EQ knobs."""
+    volume, low, fader = {1: 0, 2: 0}, {1: 64, 2: 64}, 64
+    found: list[tuple[float, float]] = []
+    since: float | None = None
+
+    def full(n: int, t: float) -> bool:
+        open_side = (fader < 127 - _FADER_EDGE if n == 1
+                     else fader > _FADER_EDGE)
+        return (volume[n] > _VOLUME_HEARD and open_side
+                and low[n] >= _BASS_UP
+                and any(p.deck == n and p.heard_from <= t < p.heard_until
+                        for p in plays))
+
+    # A track that starts or stops changes the answer without any gesture.
+    edges = [{"t": t, "ctrl": "", "kind": "", "val": 0} for p in plays
+             for t in (p.heard_from, p.heard_until)]
+    for g in sorted([*gestures, *edges], key=lambda g: float(g["t"])):
+        name, number = split_label(g)
+        if name == "crossfader":
+            fader = g["val"]
+        elif number in low and name == "volume":
+            volume[number] = g["val"]
+        elif number in low and name == "EQ low":
+            low[number] = g["val"]
+        elif g["ctrl"]:
+            continue
+        t = float(g["t"])
+        if full(1, t) and full(2, t):
+            since = t if since is None else since
+        elif since is not None:
+            found.append((since, t - since))
+            since = None
+    return found
 
 
 def _follow(gestures: list[dict], tracks: list[dict]) -> tuple:

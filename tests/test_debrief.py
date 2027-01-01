@@ -30,6 +30,19 @@ def test_a_loop_kept_until_the_exit_is_asked_about():
     assert "90 s" in question.text and "1:00" in question.text
 
 
+def test_a_loop_too_long_to_be_true_is_not_asked_about():
+    loop = [(10, "loop 4", True)]
+    assert "exit loop" not in _kinds(_play(loop, end=384))
+
+
+def test_a_long_stretch_of_two_basses_is_asked_about():
+    plays = [_play(title="Old"), _play(start=100, end=300, title="New")]
+    question, = debrief.questions(plays, basses=[(105.0, 12.0), (120.0, 45.0)])
+    assert question.kind == "two basses" and question.t == 120
+    assert "« New »" in question.text and "45 s" in question.text
+    assert debrief.questions(plays, basses=[(105.0, 12.0)]) == []
+
+
 def test_titles_are_read_as_people_say_them():
     title = "12 - [DIRW11] Gloria Estefan - Conga (Edit) [FREE DOWNLOAD]"
     question, = debrief.questions([_play(end=10, title=title)])

@@ -108,13 +108,33 @@ tempo, 154, même quand il faut ralentir de 5,5 %.
 - **On quitte A avant qu'il n'ait fini de donner** : avant son drop, ou avant son outro.
 - **Un tempo commun**, tenu longtemps.
 
+### Et Twill ? Le set du 11 septembre
+
+Ses gestes sont enregistrés : ici on compte pour de bon, sur 42 départs de morceaux et
+31 minutes à deux platines.
+
+| | Twill | Repère |
+|---|---|---|
+| Part 0 à 2 mesures avant le drop de A | **17 %** | 7 % au hasard |
+| Il reste un drop à A quand il part | 88 % | 62 % au hasard |
+| Basses de B rendues | environ **1 min** après son entrée | |
+| Où | souvent 3 à 15 mesures **avant** le drop de B (12 fois sur 16) | Klangkuenstler : sur le drop |
+| Deux basses levées ensemble | **65 %** du temps à deux platines, jusqu'à 58 s de suite | cours : jamais longtemps |
+
+- **Voler le drop, Twill le fait déjà.** Sept fois sur 42 : trop peu pour une habitude
+  prouvée, assez pour y croire.
+- **Les deux basses** sont la vraie différence avec les deux sets écoutés. Un choix, ou
+  quelque chose qui passe inaperçu au casque ? L'app posera la question après un set
+  enregistré.
+- Un seul set, et la place de l'aiguille n'est sûre que dans 16 cas sur 24.
+
 ## 5. Ce que ça change pour l'app
 
 Hypothèses à faire juger par l'oreille de Twill, pas encore codées :
 
 1. **Rendre les basses sur le drop de B**, pas au milieu du mélange. « Échange de basses »
    les échange aujourd'hui à mi-chemin ; « prêt en boucle » et « passage de relais » font
-   déjà comme les pros.
+   comme Klangkuenstler. Twill les rend plus tôt : à faire écouter dans les deux versions.
 2. **Couper les basses de A quelques mesures avant** ce drop : le retour se sent plus.
 3. **Nouvelle technique : voler le drop.** Couper A juste avant son drop et donner celui
    de B à la place. Pour « Choquer ».
