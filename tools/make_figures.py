@@ -471,10 +471,62 @@ def mood_map() -> bool:
     return True
 
 
+# Klangkuenstler, Outworld Secret Rave, 2024: loudness of two tracks read from
+# the recording with their originals beside it, every 5 s from 450 s on.
+_REAL_SWAP = {
+    "a_low": (0.0, 0.0, 0.0, 0.66, 0.42, 0.62, 0.84, 0.37, 0.19, 0.83, 0.32,
+        0.32, 0.37, 0.97, 0.96, 0.97, 0.98, 0.43, 1.0, 0.99, 0.78, 1.0, 0.31,
+        0.99, 0.98, 0.54, 0.99, 0.77, 0.36, 0.29, 0.29, 0.64, 0.46, 0.51, 0.5,
+        0.24, 0.04, 0.0, 0.55, 0.55, 0.55, 0.53, 0.13, 0.08, 0.0, 0.0, 0.0),
+    "a_top": (0.0, 0.0, 0.0, 0.0, 0.26, 0.73, 1.14, 1.2, 1.2, 1.2, 1.2, 1.2,
+        1.2, 1.15, 1.15, 1.15, 1.15, 1.18, 1.12, 1.06, 1.0, 0.91, 0.94, 0.79,
+        0.78, 0.73, 0.7, 0.65, 0.58, 0.65, 0.54, 0.58, 0.6, 0.69, 0.68, 0.64,
+        0.47, 0.16, 0.27, 0.24, 0.23, 0.25, 0.52, 0.22, 0.0, 0.0, 0.0),
+    "b_low": (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.01, 0.0, 0.05, 0.1,
+        0.2, 0.0, 0.0, 0.0, 0.0, 0.09, 0.0, 0.0, 0.16, 0.0, 0.11, 0.02, 0.06,
+        0.27, 0.06, 0.15, 0.14, 0.11, 0.86, 0.77, 0.94, 0.95, 0.95, 0.98,
+        0.37, 0.69, 1.01, 1.0, 0.99, 1.01, 1.03, 1.03, 1.01, 0.45, 0.96),
+    "b_top": (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.08, 0.12, 0.09, 0.11, 0.11,
+        0.1, 0.26, 0.27, 0.3, 0.33, 0.33, 0.43, 0.68, 0.77, 0.83, 0.8, 0.97,
+        0.89, 0.89, 0.93, 0.94, 0.9, 0.87, 1.0, 0.83, 0.87, 0.89, 0.87, 0.81,
+        0.83, 1.02, 1.0, 0.98, 1.0, 1.01, 1.02, 0.95, 0.94, 0.96, 0.97),
+}
+
+
+def real_swap() -> None:
+    """One transition of a real set, measured (docs/ETUDE_SETS.md)."""
+    x0, x1, first, step, swap = 120, 740, 450, 5, 599
+
+    def x(t): return x0 + (t - first) / 230 * (x1 - x0)
+    body = []
+    lanes = (("Track A", "leaving", "a", 62), ("Track B", "arriving", "b", 192))
+    for name, role, key, top in lanes:
+        base = top + 92
+        body += [text(20, top + 44, name, 15, bold=True),
+                 text(20, top + 62, role, 12, fill=SOFT),
+                 line(x0, base, x1, base)]
+        for band, color in (("top", BLUE), ("low", RED)):
+            points = " ".join(
+                f"{x(first + i * step):.1f},{base - 72 * v:.1f}"
+                for i, v in enumerate(_REAL_SWAP[f"{key}_{band}"]))
+            body.append(f'<polyline points="{points}" fill="none" '
+                        f'stroke="{color}" stroke-width="2.5"/>')
+    body += [line(x(swap), 54, x(swap), 290, INK, 1.4, "5 4"),
+             text(x(swap) + 6, 60, "B's drop", 13, bold=True)]
+    for minute in (8, 9, 10, 11):
+        body.append(text(x(60 * minute), 306, f"{minute} min", 12, "middle",
+                         SOFT))
+    body += [rect(x0, 322, 14, 4, RED, 2), text(x0 + 20, 328, "bass", 13),
+             rect(x0 + 74, 322, 14, 4, BLUE, 2),
+             text(x0 + 94, 328, "mids and highs", 13)]
+    save("real-swap", 760, 344, "A real transition, read from the sound",
+         body)
+
+
 def main() -> None:
     for draw in (counting, camelot, three_against_four, alignment, bass_swap,
                  cooccurrence, train_test, the_question, what_guides_a_dj,
-                 top_ten, how_many_examples):
+                 top_ten, how_many_examples, real_swap):
         draw()
     for draw in (real_structure, mood_map):
         try:

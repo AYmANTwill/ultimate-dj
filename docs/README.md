@@ -29,6 +29,7 @@ Written while building, for the people who build. More detailed, less polished.
 |---|---|
 | [JARVIS_DJ.md](JARVIS_DJ.md) | The long-term plan: the assistant, its steps, its risks |
 | [ARCHITECTURE_AGENT.md](ARCHITECTURE_AGENT.md) | Data, track identity, mood, the logic of sets |
+| [ETUDE_SETS.md](ETUDE_SETS.md) | What 219,000 real sets say, and two of them taken apart by ear |
 | [PROTOCOLE_SETS.md](PROTOCOLE_SETS.md) | How the DJ records commented sets |
 | [METHODES_MIXAGE.md](METHODES_MIXAGE.md) | Mixing techniques, with their sources |
 | [FONCTIONNALITES.md](FONCTIONNALITES.md) | Every feature, what works and what does not |

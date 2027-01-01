@@ -283,6 +283,9 @@ au démarrage ou à Sync Library : avant, l'app gardait pour toujours celle du p
    enchaînements : apprendre sur 1 500 donne 65,1 %, sur 26 600 donne 65,2 %, et la
    même logique vaut pour dix styles (63 à 72 %). Trois mois de sets commentés
    suffiront donc pour apprendre celle de Twill.
+   Étude des 219 010 sets et de deux enregistrements : [ETUDE_SETS.md](ETUDE_SETS.md). Les
+   paires sont personnelles (26 % chez le même DJ, 9 % chez un autre, 7 % au hasard), et
+   les basses de B arrivent sur son drop. Six changements proposés, à faire juger.
 5. **Oreille en direct** : MIDI relié à la petite fenêtre (`engine/follower.py`),
    qui compte alors les mesures avant la sortie. Set du 11/09 rejoué : place donnée
    74 % du temps, sûre 32 % (doute sur les boucles). À essayer avec le vrai FLX4.

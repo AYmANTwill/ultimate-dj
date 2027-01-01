@@ -93,6 +93,34 @@ Mistakes teach more than successes, so here are ours.
 - **A silent crash.** Adding new music stopped after five files without a message. It was
   found while writing this documentation, and a test now guards it.
 
+## Do DJs copy each other?
+
+We took two tracks played side by side in one set, and looked at other sets holding both. Are
+they side by side again?
+
+| The other set is played by | Side by side again | By chance |
+|---|---|---|
+| The same DJ | 26% | 7% |
+| Another DJ | 9% | 7% |
+
+DJs keep their own combinations, and nobody repeats those of others. This is the best argument
+for the whole project: *play B after A* cannot be learned from other people. Reasons can.
+
+## What does a real transition look like?
+
+We put the original tracks beside the recording of a real set and measured how loud the DJ had
+the bass and the highs of each, second by second.
+
+![The highs of track B arrive two minutes before its bass, which lands exactly on its drop](../images/real-swap.svg)
+
+*Klangkuenstler, Berlin, 2024.* The new track slides in by its highs, without bass, while the old
+one fades. Then its bass arrives all at once, on the exact bar of its drop. Courses teach this
+move. Here it is, in front of a real crowd.
+
+Not every lesson survived. Teachers say to let people breathe after three strong tracks: real
+DJs go on more often than chance. The full study, in French, is
+[ETUDE_SETS.md](../ETUDE_SETS.md).
+
 ## Do the beats really fall together?
 
 We stretched 40 real tracks by 2 to 6% and compared the beats before and after: they moved by

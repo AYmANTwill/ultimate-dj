@@ -69,6 +69,9 @@ a cappella toujours dans la bonne clé. Pour nous, elle reste un conseil.
 | Début plus calme, sommet vers 60-80 % | −0,26 puis +0,14 | 0 | Confirmé |
 | Respirer après trois morceaux forts | 56 % restent au-dessus | 54 % | **Pas visible** |
 
+**Refait en plus grand le 01/01/2027** ([ETUDE_SETS.md](ETUDE_SETS.md)) : la respiration
+après trois morceaux forts n'est pas seulement invisible, c'est le contraire qui se voit.
+
 Le dernier point ne prouve pas que la règle est fausse : la respiration peut se jouer
 dans les breaks, à l'intérieur des morceaux, que les extraits de 30 s ne montrent pas.
 

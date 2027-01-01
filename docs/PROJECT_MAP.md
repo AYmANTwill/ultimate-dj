@@ -341,6 +341,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Étude des sets | `docs/ETUDE_SETS.md` : 219 010 tracklists, 3 132 sets au son connu, 2 enregistrements démontés avec leurs originaux. Collectes arrêtées définitivement à la demande de Twill. |
 | 2027-01-01 | Grilles suivies | `engine/grids.py` : alerte sur les grilles douteuses (colonne `grid_gap`), reprise des grilles corrigées dans Rekordbox, qui n'étaient jamais relues. |
 | 2027-01-01 | Calage sur de vrais morceaux | Outil : 2 ms d'erreur médiane sur 40 morceaux étirés. Grilles : 36 sur 450 jugées ne tombent pas sur le kick (`beatgrid.kick_offset`, `tools/check_grids.py`, liste dans `data/`, non publiée). |
 | 2027-01-01 | Prêt en boucle | Technique de Twill ajoutée au planificateur, au set préparé et au son ; A n'est plus tenu en boucle plus de 16 mesures. Journal d'erreurs : plus de message perdu quand plusieurs programmes y écrivent. |
