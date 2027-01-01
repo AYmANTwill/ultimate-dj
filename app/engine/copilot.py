@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from app.engine import planner
+from app.engine import grids, planner
 
 SHOWN = 3
 _LOOKED_AT = 12              # suggestions tried until three have a plan
@@ -90,8 +90,10 @@ def advise(current: dict, played: list[dict], goal: str = "hold",
             == (plan.technique, plan.enter_at)}))[:_EXITS] if plan else ()
         kind = (bare if plan is None
                 else against if _against(goal, current, track) else planned)
-        kind.append(Advice(
-            track, round(score, 1), track.get("why", ""), plan, exits))
+        why = track.get("why", "")
+        if grids.is_suspect(track):
+            why = f"{why} · {grids.WARNING}".strip(" ·")
+        kind.append(Advice(track, round(score, 1), why, plan, exits))
         if len(planned) == SHOWN:
             break
     return (planned + against + bare)[:SHOWN]

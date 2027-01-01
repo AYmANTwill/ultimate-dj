@@ -183,6 +183,8 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             # engine.mood: {mood: 0-100} and 512 half floats
             ("mood",           "TEXT"),
             ("mood_vec",       "BLOB"),
+            # engine.grids: beats between the grid and the kick
+            ("grid_gap",       "REAL"),
         ]:
             if col not in existing_cols:
                 try:
@@ -328,6 +330,7 @@ def init_schema(conn: sqlite3.Connection) -> None:
         ("beat_levels",    "BLOB"),
         ("mood",           "TEXT"),
         ("mood_vec",       "BLOB"),
+        ("grid_gap",       "REAL"),
     ]:
         if col not in existing_cols:
             try:
@@ -388,6 +391,8 @@ def upsert_track(conn: sqlite3.Connection, info: dict):
                                   THEN :energy ELSE tracks.energy END,
             duration       = :duration,
             key_confidence = :key_confidence,
+            grid_gap       = CASE WHEN COALESCE(:beat_grid, tracks.beat_grid)
+                             IS tracks.beat_grid THEN tracks.grid_gap END,
             beat_grid      = COALESCE(:beat_grid, tracks.beat_grid),
             intro_end      = COALESCE(:intro_end, tracks.intro_end),
             outro_start    = COALESCE(:outro_start, tracks.outro_start),
@@ -413,6 +418,12 @@ def set_structure(conn: sqlite3.Connection, path: str,
          json.dumps(structure["grid"]) if structure["grid"] else None,
          _levels_blob(structure.get("levels")), path))
     conn.commit()
+
+
+def set_grid_gap(conn: sqlite3.Connection, path: str,
+                 gap: float | None) -> None:
+    """Remember how far the grid is from the kick. The caller commits."""
+    conn.execute("UPDATE tracks SET grid_gap = ? WHERE path = ?", (gap, path))
 
 
 def _levels_blob(levels) -> bytes | None:

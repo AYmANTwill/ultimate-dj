@@ -21,7 +21,7 @@ import threading
 import customtkinter as ctk
 
 from app.config import COLORS, load_config, save_config
-from app.engine import mood, planner, player, rekordbox_bridge
+from app.engine import grids, mood, planner, player, rekordbox_bridge
 from app.engine.library import (
     get_connection, all_tracks, find_transitions, set_cue_points,
     transition_score_breakdown,
@@ -848,8 +848,12 @@ class MixerPage(ctk.CTkFrame):
         verb = planner.leave_verb(plan)
         leave = {"sortir": "sortir de A", "boucler": "boucler A"}.get(
             verb, verb)
+        doubt = [name for name, track in (("A", self._selected),
+                                          ("B", self._b_track))
+                 if grids.is_suspect(track)]
         self._plan_label.configure(text=(
-            f"{plan.technique.capitalize()} · {leave} à "
+            (f"⚠ {' et '.join(doubt)} : {grids.WARNING} · " if doubt else "")
+            + f"{plan.technique.capitalize()} · {leave} à "
             f"{_clock(plan.leave_at)} · entrer dans B à "
             f"{_clock(plan.enter_at)} ({plan.enters_on}) — {plan.why}\n"
             + "  ›  ".join(plan.steps)))

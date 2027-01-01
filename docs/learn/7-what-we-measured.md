@@ -100,8 +100,8 @@ We stretched 40 real tracks by 2 to 6% and compared the beats before and after: 
 
 The weak point is elsewhere: the **beat grid**, the list of where each beat falls. Among 450
 tracks with a kick clear enough to judge, 36 have a grid that misses it, often by exactly half a
-beat. On those, a perfect tool still sounds wrong. The app can list them, and the DJ corrects
-them by ear.
+beat. On those, a perfect tool still sounds wrong. The app now warns about them. The DJ checks
+by ear and corrects in Rekordbox, and the app takes the corrected grid.
 
 ---
 

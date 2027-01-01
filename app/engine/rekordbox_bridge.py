@@ -112,6 +112,17 @@ def _analysis_files() -> dict[str, Path]:
     return _anlz_cache[1]
 
 
+def analysed_after(path: str, moment: float) -> bool:
+    """Whether Rekordbox wrote its analysis of a track since `moment`."""
+    if not is_available():
+        return False
+    try:
+        file = _analysis_files().get(_norm_path(path))
+        return file is not None and file.stat().st_mtime > moment
+    except Exception:
+        return False             # moved, or Rekordbox is being updated
+
+
 def beat_grid(path: str) -> list:
     """Rekordbox's beat grid for a track (engine.beatgrid format), [] when
     Rekordbox does not know it. Read-only."""

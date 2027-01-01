@@ -228,7 +228,8 @@ Settings > Paths, puis lance Sync Library.
 
 **Un BPM est faux.** Double-clic sur le morceau, ÷2 ou ×2, puis *Verrouiller*.
 
-**SYNC sonne décalé.** La grille vient de Rekordbox : vérifie-la d'abord là-bas.
+**SYNC sonne décalé, ou ⚠ « grille à vérifier ».** La grille vient de Rekordbox : corrige-la
+là-bas, puis lance Sync Library. L'application reprend la nouvelle.
 
 **Rekordbox refuse un fichier.** Settings > Réparation : *Diagnostiquer*, puis *Réparer*.
 

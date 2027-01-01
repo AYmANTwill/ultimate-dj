@@ -27,6 +27,7 @@ def page(root, monkeypatch):
     monkeypatch.setattr("app.engine.library.mark_corrupt", lambda *a: None)
     monkeypatch.setattr("app.engine.analyzer.analyze_track",
                         lambda path: {"path": path})
+    monkeypatch.setattr("app.engine.grids.follow_rekordbox", lambda conn: 0)
     monkeypatch.setattr("app.engine.rekordbox_bridge.import_analysis",
                         lambda conn: {})
     monkeypatch.setattr("app.engine.mood.describe_in_background",

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from app.engine import copilot, planner
+from app.engine import copilot, grids, planner
 
 HEARD_S = 75.0               # a track is heard this long before we leave it
 ALONE_S = 30.0               # of which this long without the previous one
@@ -91,7 +91,8 @@ def prepare(first: dict, minutes: float, arc: tuple = ARC,
         ideas = copilot.advise(last.track, played, goal, cues=cues,
                                position=ready)
         for advice in _varied(ideas, done):
-            if advice.plan is None or advice.track["path"] in known:
+            if (advice.plan is None or advice.track["path"] in known
+                    or grids.is_suspect(advice.track)):
                 continue
             starts = (last.starts + last.late + advice.plan.leave_at
                       - last.enter_at)

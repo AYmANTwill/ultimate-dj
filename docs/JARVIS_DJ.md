@@ -261,6 +261,9 @@ médiane 2 ms, 95 % sous 3,5 ms. Les grilles : sur 450 morceaux au kick assez ne
 juger, 36 (8 %) ne tombent pas dessus, la plupart d'un demi-temps, presque toutes
 venues de Rekordbox. C'est là que SYNC et les plans sonneraient faux. Liste :
 `python tools/check_grids.py`. Les 1 093 autres ne sont pas jugés (kick trop flou).
+L'app s'en sert (`engine/grids.py`) : alerte dans le Mixer et la petite fenêtre, et ces
+morceaux sont évités dans un set préparé. Une grille corrigée dans Rekordbox est reprise
+au démarrage ou à Sync Library : avant, l'app gardait pour toujours celle du premier jour.
 
 ## 12. Étapes
 

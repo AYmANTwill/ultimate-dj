@@ -224,7 +224,8 @@ way to bring them in.
 | **Finir** | Bring it down and end |
 
 Next to the menu, the plan says when to leave A, where to enter B, with which technique, why,
-and the gestures in order. If nothing works, it says so.
+and the gestures in order. If nothing works, it says so. A ⚠ means that the beats of one track
+may be misplaced: check its grid in Rekordbox. Once corrected there, the app follows.
 
 ### Teach it
 

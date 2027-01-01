@@ -20,6 +20,8 @@ uses [Semantic Versioning](https://semver.org/).
   with the controller connected it counts the bars before the exit
 - Recorded sets can be read back: where each track was entered and left
 - Live can record the DJ's spoken comments beside the set
+- Doubtful beat grids are announced in the Mixer and the small window, and left out
+  of prepared sets
 - `tools/check_grids.py` lists the tracks whose beat grid misses the kick
 - "Ready in a loop": the next track waits in the loop saved with its hot cue and
   is let go so that its drop lands where a part of the current track ends
@@ -40,6 +42,7 @@ uses [Semantic Versioning](https://semver.org/).
 - New front page and user manual; finished plans moved to docs/archive
 
 ### Fixed
+- A beat grid corrected in Rekordbox is now taken by the app
 - The log no longer loses messages when several programs write in it
 - Hot cues saved as loops are read as loops: the exit button was taken for a start
 - No more "drop on drop" announced when the two tracks share no time
