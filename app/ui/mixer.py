@@ -806,7 +806,8 @@ class MixerPage(ctk.CTkFrame):
         self._goal_menu.pack(side="left", padx=(0, 10))
         self._plan_label = ctk.CTkLabel(
             row, text="", font=font(11), anchor="w", justify="left",
-            text_color=COLORS["text"])
+            text_color=COLORS["text"],
+            height=54)       # three lines from the start: nothing ever moves
         self._plan_label.pack(side="left", fill="x", expand=True)
         # Long steps go to the next line; CTk wants the width unscaled.
         row.bind("<Configure>", lambda e: self._plan_label.configure(
@@ -816,7 +817,6 @@ class MixerPage(ctk.CTkFrame):
 
     def _show_plan(self):
         """One line for the best plan, its gestures underneath."""
-        self.after_idle(self._fit_decks)
         if not self._selected or not self._b_track:
             self._plan_label.configure(text="")
             return
