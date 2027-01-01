@@ -195,8 +195,9 @@ def _decode(msg) -> dict:
 class MidiRecorder:
     """Live capture session on one MIDI input port."""
 
-    def __init__(self, port_name: str | None = None):
+    def __init__(self, port_name: str | None = None, keep: bool = True):
         self.port_name = port_name or find_controller()
+        self._keep = keep        # False: only pass events on, store nothing
         self._events: list[dict] = []
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -250,7 +251,8 @@ class MidiRecorder:
                     for msg in port.iter_pending():
                         ev = _decode(msg)
                         ev["t"] = round(time.perf_counter() - self._t0, 4)
-                        self._events.append(ev)
+                        if self._keep:
+                            self._events.append(ev)
                         if on_event:
                             try:
                                 on_event(ev)

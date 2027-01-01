@@ -263,7 +263,10 @@ tait. Une seule touche pour « pas ça ».
    enchaînements : apprendre sur 1 500 donne 65,1 %, sur 26 600 donne 65,2 %, et la
    même logique vaut pour dix styles (63 à 72 %). Trois mois de sets commentés
    suffiront donc pour apprendre celle de Twill.
-5. **Oreille en direct** : écoute de la sortie du PC et MIDI.
+5. **Oreille en direct** : MIDI relié à la petite fenêtre (`engine/follower.py`),
+   qui compte alors les mesures avant la sortie. Set du 11/09 rejoué : place donnée
+   74 % du temps, sûre 32 % (doute sur les boucles). À essayer avec le vrai FLX4.
+   Écoute de la sortie du PC : pas commencée.
 6. **Fenêtre** : version simple faite (`ui/copilot_window.py`, bouton « Petite
    fenêtre » dans Live) : morceau joué, 8 intentions, 3 propositions avec sortie,
    entrée et raison. La place dans le morceau est inconnue tant que l'écoute en

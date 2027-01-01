@@ -20,6 +20,8 @@ def test_the_headline_says_where_and_how():
         "boucler à 1:42 · entrer au hot cue 2 (drop) · boucle jusqu'au drop")
     assert copilot.headline(_plan(), (102.0, 144.0)).startswith(
         "sortir à 1:42 ou 2:24 ·")
+    assert copilot.headline(_plan(), (102.0, 144.0), 90.0, 140.0).startswith(
+        "sortir à 1:42 (dans 7 mesures) ·")
 
 
 def test_tracks_with_a_plan_come_first_and_three_is_the_most(monkeypatch):
@@ -65,13 +67,20 @@ def window(root, monkeypatch):
             return dict(self.state)
     asked = []
 
-    def advise(current, played, goal, since, cues):
-        asked.append((current["path"], goal, since))
+    def advise(current, played, goal, since, cues, position=None):
+        asked.append((current["path"], goal, since, position))
         return [copilot.Advice({"title": "Next"}, 80.0, "même tempo", _plan())]
     monkeypatch.setattr(page.copilot, "advise", advise)
     monkeypatch.setattr(page.rekordbox_bridge, "hot_cues", lambda: {})
     session = Session()
-    shown = page.CopilotWindow(root, session)
+
+    class Follower:
+        found = None
+
+        def place(self, path, arrivals, cues):
+            return self.found
+    session.follower = Follower()
+    shown = page.CopilotWindow(root, session, session.follower)
     shown.withdraw()
     yield shown, session, asked
     shown.destroy()
@@ -110,3 +119,18 @@ def test_it_says_when_it_does_not_know_the_track(window):
     session.state = {"current_row": None, "on_air": "Mystery"}
     _until(shown, lambda: shown.now.cget("text") == "Mystery")
     assert "pas dans ta bibliothèque" in _texts(shown.rows)
+
+
+def test_the_controller_gives_the_place_unless_in_doubt(window):
+    from app.engine.set_story import Place
+    shown, session, asked = window
+    session.follower.found = Place("/a", 1, 65.0, "drop", False, True, True)
+    session.state = {"current_row": {"path": "/a", "title": "Now", "bpm": 140},
+                     "current_since": time.time(), "played_rows": []}
+    _until(shown, lambda: "à 1:05 (drop)" in shown.detail.cget("text"))
+    assert asked[-1][3] == 65.0
+    assert "mesures)" in _texts(shown.rows)
+    session.follower.found = Place("/a", 1, 65.0, "drop", True, True, False)
+    shown.choose("rest")
+    _until(shown, lambda: asked[-1][1:] and asked[-1][1] == "rest")
+    assert asked[-1][3] is None

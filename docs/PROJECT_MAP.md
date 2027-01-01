@@ -338,6 +338,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Contrôleur relié à la petite fenêtre | `engine/follower.py` suit l'aiguille depuis les gestes, pendant un enregistrement ou seul ; un seul programme tient le contrôleur à la fois. La fenêtre affiche la place et « dans N mesures », ou revient aux trois sorties possibles en cas de doute. Vérifié en rejouant le set du 11/09, pas encore avec le FLX4. |
 | 2027-01-01 | Combien faut-il d'exemples ? | 1 500 enchaînements suffisent pour la logique du goût (65,1 % contre 65,2 % avec 26 600), identique d'un style à l'autre. Mesure des extraits à ne plus relancer. Index des paroles écrit (`engine/lyrics.py`), calcul à lancer avec l'accord de Twill. |
 | 2027-01-01 | Place dans le morceau | `set_story.now()` suit les deux decks en direct depuis les gestes (16 ms). Doute découvert sur les longues boucles : la place devient incertaine après 30 s de boucle. L'estimation sans contrôleur était fausse de 50 à 70 s : retirée, la petite fenêtre donne plusieurs sorties. |
 | 2027-01-01 | MixesDB ménagé | 174 556 mixes en une nuit ; le site a demandé 21 pauses (respectées), puis erreur 525. Collecteur ralenti : 20 s entre deux requêtes, 10 min de repos au premier refus, erreurs 5xx traitées comme des refus. |

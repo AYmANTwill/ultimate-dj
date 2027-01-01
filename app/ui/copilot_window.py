@@ -9,25 +9,30 @@ import time
 import customtkinter as ctk
 
 from app.config import COLORS
-from app.engine import copilot, mood, planner, rekordbox_bridge
+from app.engine import copilot, mood, planner, rekordbox_bridge, set_story
+from app.engine.follower import Follower
 from app.engine.live import LiveSession
 from app.logger import log_warning
 
 _TICK_MS = 1000
 _COLLECT_MS = 40
 _REFRESH_S = 15.0            # exits go by while the track plays
+_COUNTING_S = 2.0            # bars are counted down
 _WIDTH, _HEIGHT = 470, 400
 
 
 class CopilotWindow(ctk.CTkToplevel):
-    def __init__(self, parent, session: LiveSession) -> None:
+    def __init__(self, parent, session: LiveSession,
+                 follower: Follower | None = None) -> None:
         super().__init__(parent)
         self._session = session
+        self._follower = follower
         self._goal = "hold"
         self._cues: dict[str, dict[int, float]] = {}
         self._asked: tuple | None = None     # what the shown advice answers
         self._answered = 0.0
         self._working = False
+        self._counting = False               # the position is known
         self._answer: tuple | None = None    # left here by the worker
         self.title("Ultimate DJ")
         self.configure(fg_color=COLORS["bg_dark"])
@@ -100,25 +105,33 @@ class CopilotWindow(ctk.CTkToplevel):
                 self._say("Ce morceau n'est pas dans ta bibliothèque.")
             return
         wanted = (current["path"], self._goal, bool(self._cues))
-        late = time.time() - self._answered > _REFRESH_S
+        late = time.time() - self._answered > (
+            _COUNTING_S if self._counting else _REFRESH_S)
         if self._working or (wanted == self._asked and not late):
             return
         self._working = True
         since = time.time() - state["current_since"]
         threading.Thread(target=self._work, daemon=True, name="copilot",
                          args=(wanted, current, state["played_rows"],
-                               self._goal, since)).start()
+                               self._goal, since,
+                               state.get("arrivals") or [])).start()
         self.after(_COLLECT_MS, self._collect)
 
     def _work(self, wanted: tuple, current: dict, played: list[dict],
-              goal: str, since: float) -> None:
+              goal: str, since: float, arrivals: list[dict]) -> None:
+        place = None
         try:
-            found = copilot.advise(current, played, goal, since,
-                                   self._cues)
+            if self._follower is not None:
+                place = self._follower.place(current["path"], arrivals,
+                                             self._cues)
+            if place is not None and not place.sure:
+                place = None
+            found = copilot.advise(current, played, goal, since, self._cues,
+                                   place.position if place else None)
         except Exception as e:
             log_warning(f"copilot: no advice: {e}")
             found = []
-        self._answer = (wanted, current, found)
+        self._answer = (wanted, current, found, place)
 
     def _collect(self) -> None:
         """Pick up the worker's answer: only this thread touches the window."""
@@ -129,8 +142,10 @@ class CopilotWindow(ctk.CTkToplevel):
         self._show(*answer)
 
     def _show(self, wanted: tuple, current: dict,
-              found: list[copilot.Advice]) -> None:
+              found: list[copilot.Advice],
+              place: set_story.Place | None = None) -> None:
         self._working = False
+        self._counting = place is not None
         self._asked, self._answered = wanted, time.time()
         if wanted[1] != self._goal:          # changed meanwhile: ask again
             self._ask()
@@ -141,15 +156,20 @@ class CopilotWindow(ctk.CTkToplevel):
         self.detail.configure(
             text=f"{float(current.get('bpm') or 0):.0f} BPM · "
                  f"{current.get('camelot') or '?'} · énergie {energy}"
-                 + (f" · {words}" if words else ""))
+                 + (f" · {words}" if words else "")
+                 + (f" · à {copilot.clock(place.position)}"
+                    + (f" ({place.section})" if place.section else "")
+                    if place else ""))
         if not found:
             self._say("Rien de sûr pour cette intention.")
             return
         self._clear()
         for number, advice in enumerate(found, 1):
-            self._row(number, advice)
+            self._row(number, advice, place.position if place else None,
+                      float(current.get("bpm") or 0))
 
-    def _row(self, number: int, advice: copilot.Advice) -> None:
+    def _row(self, number: int, advice: copilot.Advice,
+             position: float | None, bpm: float) -> None:
         card = ctk.CTkFrame(self.rows, fg_color=COLORS["bg_card"],
                             corner_radius=8)
         card.pack(fill="x", pady=3)
@@ -160,7 +180,8 @@ class CopilotWindow(ctk.CTkToplevel):
                      text_color=COLORS["text"]).pack(fill="x", padx=10,
                                                      pady=(5, 0))
         ctk.CTkLabel(card, anchor="w", height=17,
-                     text=copilot.headline(advice.plan, advice.exits) if advice.plan
+                     text=copilot.headline(advice.plan, advice.exits, position,
+                                           bpm) if advice.plan
                      else "pas de plan sûr : à toi de jouer",
                      font=ctk.CTkFont(size=11),
                      text_color=COLORS["accent"] if advice.plan

@@ -16,7 +16,8 @@ uses [Semantic Versioning](https://semver.org/).
 - Transition plans in the Mixer for eight intentions: where, how and why
 - The same intentions steer which tracks are suggested
 - An index of sung words, to bridge two tracks on the same one (not run yet)
-- A small window to keep beside Rekordbox, with three explained suggestions
+- A small window to keep beside Rekordbox, with three explained suggestions;
+  with the controller connected it counts the bars before the exit
 - Recorded sets can be read back: where each track was entered and left
 - Live can record the DJ's spoken comments beside the set
 - Background measuring pauses for games, Rekordbox and a hot computer

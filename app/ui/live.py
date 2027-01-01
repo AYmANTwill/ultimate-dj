@@ -7,6 +7,7 @@ from __future__ import annotations
 import customtkinter as ctk
 
 from app.config import COLORS
+from app.engine.follower import Follower
 from app.engine.live import LiveSession
 from app.logger import log_warning
 from app.engine import commentary
@@ -22,7 +23,8 @@ class LivePage(ctk.CTkFrame):
     def __init__(self, parent):
         super().__init__(parent, fg_color="transparent")
         self.session = LiveSession()
-        self.recording = Recording(self)
+        self._follower = Follower()
+        self.recording = Recording(self, self._follower)
         self._last_render = None
         self._gesture_labels: dict[str, ctk.CTkLabel] = {}
 
@@ -135,10 +137,17 @@ class LivePage(ctk.CTkFrame):
     def open_copilot(self):
         """The window to keep beside Rekordbox; one at a time."""
         if self._copilot is None or not self._copilot.winfo_exists():
-            self._copilot = CopilotWindow(self, self.session)
+            self._copilot = CopilotWindow(self, self.session, self._follower)
+            self._copilot.bind("<Destroy>", self._copilot_closed)
         self._copilot.lift()
+        if not self.recording.is_running():
+            self._follower.start()
         if not self.session.is_running():
             self._toggle()
+
+    def _copilot_closed(self, event):
+        if event.widget is self._copilot:
+            self._follower.release()
 
     def _toggle(self):
         if self.session.is_running():
@@ -180,6 +189,8 @@ class LivePage(ctk.CTkFrame):
         self.rec_btn.configure(text="● Enregistrer le set",
                                fg_color=COLORS["bg_card"])
         self.rec_status.configure(text=message, text_color=COLORS[colour])
+        if self._copilot is not None and self._copilot.winfo_exists():
+            self._follower.start()           # the window listens again
         self.gest_title.grid_forget()
         self.gest_frame.grid_forget()
         self.body.grid_columnconfigure(2, weight=0)

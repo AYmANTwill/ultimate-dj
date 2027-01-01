@@ -42,6 +42,7 @@ class LiveSession:
             "on_air": None,      # title of the very last one, known or not
             "current_row": None, # its library row, when it has one
             "current_since": 0.0,
+            "arrivals": [],      # [{t, row}] named since the session began
             "played_rows": [],   # rows of what came before it
             "suggestions": [],   # [{title, path, score, bpm, camelot}]
             "error": "",
@@ -105,6 +106,7 @@ class LiveSession:
         log_info("live: session démarrée — en attente de Rekordbox")
 
         last_hid, last_count = None, -1
+        self._named: tuple | None = None     # history id, tracks seen in it
         while not self._stop.is_set():
             try:
                 hists = list(db.get_history())
@@ -136,6 +138,12 @@ class LiveSession:
                      or rb._clean_title(getattr(c, "Title", "") or ""))
             played.append({"title": title, "row": row})
 
+        # Songs already there at the first look were named at an unknown time.
+        known = self._named[1] if self._named and self._named[0] == h.ID \
+            else (0 if self._named else len(played))
+        arrivals = [{"t": time.time(), "row": p["row"]}
+                    for p in played[known:] if p["row"]]
+        self._named = (h.ID, len(played))
         current = next((p for p in reversed(played) if p["row"]), None)
         suggestions = (self._suggest(current["row"], played, lib)
                        if current else [])
@@ -153,6 +161,7 @@ class LiveSession:
                     "path") or not st["current_since"]:
                 st["current_since"] = time.time()
             st["current_row"] = row
+            st["arrivals"] = [*st["arrivals"], *arrivals]
             st["played_rows"] = [p["row"] for p in played[:-1] if p["row"]]
             st["on_air"] = played[-1]["title"] if played else None
         log_info(f"live: {len(played)} joués — now playing: "

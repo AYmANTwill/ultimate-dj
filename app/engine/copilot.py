@@ -2,12 +2,13 @@
 What the small window beside Rekordbox says: three tracks for what the DJ
 wants now, each with a way to bring it in.
 
-    advise(current, played, goal, since, cues) -> [Advice]
+    advise(current, played, goal, since, cues, position) -> [Advice]
 
 Rekordbox only names the track that plays, about a minute late. Nobody knows
 where the needle is: replayed on a real set, the best guess is 50 seconds off
 half of the time. So every advice gives the next few moments to leave, and the
-DJ takes the one that is still ahead.
+DJ takes the one that is still ahead. With the controller (engine.follower)
+the position is known, and the advice counts the bars left.
 """
 from __future__ import annotations
 
@@ -32,32 +33,43 @@ class Advice(NamedTuple):
     exits: tuple[float, ...] = ()    # other moments for the same plan
 
 
-def _clock(seconds: float) -> str:
+def clock(seconds: float) -> str:
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
-def headline(plan: planner.Plan, exits: tuple[float, ...] = ()) -> str:
+def headline(plan: planner.Plan, exits: tuple[float, ...] = (),
+             position: float | None = None, bpm: float = 0.0) -> str:
     """The plan in one line, readable at arm's length."""
-    moments = " ou ".join(_clock(t) for t in exits or (plan.leave_at,))
+    if position is not None and bpm:
+        left = max(0, round((plan.leave_at - position) * bpm / 240))
+        exits = (plan.leave_at,)
+        wait = f" (dans {left} mesures)"
+    else:
+        wait = ""
+    moments = " ou ".join(clock(t) for t in exits or (plan.leave_at,))
     leave = "boucler" if plan.technique == planner.HOLD_LOOP else "sortir"
     way_in = (f"au hot cue {plan.cue}" if plan.cue
-              else f"à {_clock(plan.enter_at)}")
-    return (f"{leave} à {moments} · entrer {way_in} "
+              else f"à {clock(plan.enter_at)}")
+    return (f"{leave} à {moments}{wait} · entrer {way_in} "
             f"({plan.enters_on}) · {plan.technique}")
 
 
 def advise(current: dict, played: list[dict], goal: str = "hold",
            since: float = 0.0,
-           cues: dict[str, dict[int, float]] | None = None) -> list[Advice]:
+           cues: dict[str, dict[int, float]] | None = None,
+           position: float | None = None) -> list[Advice]:
     """Best tracks first; those with a safe plan before those without.
-    `since`: seconds since the history named the current track."""
+    `since`: seconds since the history named the current track; `position`:
+    seconds into it, when the controller tells."""
+    from_here = (position if position is not None
+                 else max(_EARLIEST_S, since - _BEHIND_S))
     from app.engine.library import find_transitions, get_connection
     from app.engine.rekordbox_bridge import _norm_path
     planned, bare = [], []
     for track, score in find_transitions(get_connection(), current,
                                          _LOOKED_AT, played, goal=goal):
         ways = planner.every_plan(
-            current, track, goal, max(_EARLIEST_S, since - _BEHIND_S),
+            current, track, goal, from_here,
             (cues or {}).get(_norm_path(track["path"])))
         plan = ways[0] if ways else None
         exits = tuple(sorted({

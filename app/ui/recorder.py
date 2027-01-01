@@ -17,6 +17,7 @@ import customtkinter as ctk
 from app.config import COLORS, DATA_DIR, load_config, save_config
 from app.engine import commentary
 from app.engine import midi_recorder as mr
+from app.engine.follower import Follower
 from app.engine.set_recorder import SetRecorder, build_set_filename
 from app.ui.helpers import center_modal
 
@@ -29,8 +30,10 @@ class Recording:
     """One recording for the Live page: the tracks Rekordbox plays and every
     gesture on the controller, until the DJ stops and names the set."""
 
-    def __init__(self, page: ctk.CTkFrame) -> None:
+    def __init__(self, page: ctk.CTkFrame,
+                 follower: Follower | None = None) -> None:
         self.page = page
+        self._follower = follower
         self.tracks: list[dict] = []
         self.controls: dict[str, int] = {}       # label -> times used
         self._tracks_rec: SetRecorder | None = None
@@ -54,10 +57,11 @@ class Recording:
         started = recorder.start(on_track=lambda e: self.page.after(
             0, self.tracks.append, e))
         self._midi = None
+        if self._follower:
+            self._follower.release()     # one holder at a time
         if mr.available() and mr.find_controller():
             midi = mr.MidiRecorder()
-            if midi.start(on_event=lambda ev: self.page.after(
-                    0, self._on_gesture, ev)):
+            if midi.start(on_event=self._heard):
                 self._midi = midi
         if not started and self._midi is None:
             return ""
@@ -87,6 +91,11 @@ class Recording:
         if not self._voice.heard:
             return "⚠ parle pour tester le micro"
         return "voix " + "●" * min(5, 1 + int(self._voice.level * 8))
+
+    def _heard(self, ev: dict) -> None:
+        if self._follower:
+            self._follower.feed(ev)
+        self.page.after(0, self._on_gesture, ev)
 
     def _on_gesture(self, ev: dict) -> None:
         label = mr.label(ev)
