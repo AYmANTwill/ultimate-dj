@@ -40,7 +40,7 @@ _RATE = 44100
 _HEADROOM = 0.8            # two loud masters summed must not clip
 _CHUNK_BEATS = 32          # stretch 8 bars at a time
 _CHUNK_MARGIN_S = 0.5      # context around a chunk, thrown away afterwards
-_CHUNK_FADE = 256          # samples of crossfade between chunks
+CHUNK_FADE = 256          # samples of crossfade between chunks
 _SAME_TEMPO = 1e-5         # 0.001 %: 3 ms over a five-minute track
 
 
@@ -158,7 +158,7 @@ def release() -> None:
 
 # ── Loading ──────────────────────────────────────────────────────
 
-def _load_audio(path: str) -> np.ndarray:
+def read_audio(path: str) -> np.ndarray:
     """Decode any format to stereo float32 at _RATE."""
     try:
         import soundfile as sf
@@ -214,7 +214,7 @@ def load(deck: Deck, path: str) -> bool:
         if state.source is not None:
             return True
         try:
-            audio = _load_audio(path)
+            audio = read_audio(path)
         except Exception as e:
             log_warning(f"player: cannot load {Path(path).name}: {e}")
             with _lock:
@@ -451,9 +451,9 @@ def _has_rubberband() -> bool:
     return cached
 
 
-def _stretch_chunk(source: np.ndarray, start: int, end: int,
+def stretch_chunk(source: np.ndarray, start: int, end: int,
                    speed: float) -> np.ndarray:
-    """Stretch source[start:end] plus _CHUNK_FADE output samples after it,
+    """Stretch source[start:end] plus CHUNK_FADE output samples after it,
     keeping the pitch. Neighbouring audio is fed in, then trimmed away."""
     margin = int(_CHUNK_MARGIN_S * _RATE)
     a, b = max(0, start - margin), min(len(source), end + margin)
@@ -462,7 +462,7 @@ def _stretch_chunk(source: np.ndarray, start: int, end: int,
                    "-i", "pipe:0"], ["-af", f"{name}={speed:.8f}"],
                   source[a:b].tobytes())
     first = round(start / speed) - round(a / speed)
-    length = round(end / speed) - round(start / speed) + _CHUNK_FADE
+    length = round(end / speed) - round(start / speed) + CHUNK_FADE
     return out[first:first + length]
 
 
@@ -478,16 +478,16 @@ def _stretch(state: _DeckState, speed: float, job: int) -> bool:
               np.arange(first, len(source) / _RATE, step)]
     edges = sorted({0, *joints, len(source)})
     chunks = list(zip(edges, edges[1:]))
-    out = np.zeros((round(len(source) / speed) + _CHUNK_FADE, 2),
+    out = np.zeros((round(len(source) / speed) + CHUNK_FADE, 2),
                    dtype=np.float32)
     ready = [False] * len(chunks)
-    fade = np.linspace(0, 1, _CHUNK_FADE, dtype=np.float32)[:, None]
+    fade = np.linspace(0, 1, CHUNK_FADE, dtype=np.float32)[:, None]
 
     def make(index: int) -> None:
         start, end = chunks[index]
-        piece = _stretch_chunk(source, start, end, speed).copy()
+        piece = stretch_chunk(source, start, end, speed).copy()
         at = round(start / speed)
-        head, tail = len(piece) - _CHUNK_FADE, _CHUNK_FADE
+        head, tail = len(piece) - CHUNK_FADE, CHUNK_FADE
         if index and len(piece) > tail:
             piece[:tail] *= fade
         if index < len(chunks) - 1 and head > 0:

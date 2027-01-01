@@ -76,7 +76,7 @@ These are early results, mostly from one DJ's library. The
 | Stage | | State |
 |---|---|---|
 | 1. Co-pilot | Advises beside the DJ | First version works, real-life tests to come |
-| 2. Rehearsal DJ | Mixes alone, a human criticises | Prepares a set on paper; no sound yet |
+| 2. Rehearsal DJ | Mixes alone, a human criticises | Prepares and renders a set; not judged by ear yet |
 | 3. Autonomous DJ | Plays a whole set in the DJ's style | Not started |
 
 | The AI parts | State |

@@ -341,6 +341,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Son d'un set préparé | `engine/mixdown.py` : fichier neuf, morceaux seulement lus, aucun fichier remplacé. Calage sous 20 ms sur des morceaux fabriqués. Planificateur : « drop sur drop » n'est plus annoncé sans temps commun. |
 | 2027-01-01 | Set préparé sur le papier | `engine/rehearsal.py`. L'essai a montré que la petite fenêtre allait parfois contre l'intention : sur 60 morceaux, Tenir 24 → 3 %, Monter 7 → 2 %, Reposer 11 → 7 %, Finir 5 → 4 %. Les tests n'écrivent plus dans le journal d'erreurs. |
 | 2027-01-01 | Revue complète du dépôt | Guide pour débutants en 9 chapitres (`docs/learn/`), README et GUIDE réécrits, captures et schémas (`tools/make_figures.py`), anciens plans dans `docs/archive/`, scripts dans `tools/`. **Bug grave corrigé** : Sync Library s'arrêtait sans message au 5e nouveau morceau. Le contrôle du code bloque désormais les erreurs de ce type. |
 | 2027-01-01 | Contrôleur relié à la petite fenêtre | `engine/follower.py` suit l'aiguille depuis les gestes, pendant un enregistrement ou seul ; un seul programme tient le contrôleur à la fois. La fenêtre affiche la place et « dans N mesures », ou revient aux trois sorties possibles en cas de doute. Vérifié en rejouant le set du 11/09, pas encore avec le FLX4. |

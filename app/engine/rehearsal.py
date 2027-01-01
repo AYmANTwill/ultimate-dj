@@ -1,9 +1,9 @@
 """
 A whole set prepared on paper: which tracks, when each one comes in, how and
-why. Nothing is played or rendered here. See docs/JARVIS_DJ.md, step 8.
+why. The sound is made by engine.mixdown. See docs/JARVIS_DJ.md, step 8.
 
     prepare(first, minutes)  -> [Passage]
-    python -m app.engine.rehearsal "title" --minutes 20
+    python -m app.engine.rehearsal "title" --minutes 20 [--sound new.wav]
 
 It is the co-pilot asked again and again, each time from where the previous
 advice leaves us. A track nobody can leave is undone and the next idea tried.
@@ -117,12 +117,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Prepare a set on paper.")
     parser.add_argument("title", help="part of the first track's title")
     parser.add_argument("--minutes", type=float, default=20)
+    parser.add_argument("--sound", help="also write the mix to this new file")
     args = parser.parse_args()
     first = next((t for t in all_tracks(get_connection())
                   if args.title.lower() in (t["title"] or "").lower()), None)
     if first is None:
         parser.error(f"no track called {args.title!r}")
-    print(as_text(prepare(first, args.minutes)))
+    passages = prepare(first, args.minutes)
+    print(as_text(passages))
+    if args.sound:
+        from app.engine import mixdown
+        seconds = mixdown.render(passages, args.sound)
+        print(f"{args.sound}: {copilot.clock(seconds)}")
 
 
 if __name__ == "__main__":

@@ -364,7 +364,7 @@ def test_the_last_requested_track_wins(no_speaker, tmp_path, monkeypatch):
             release.wait(5)
         return np.zeros((10 if path == "old" else 20, 2), dtype=np.float32)
 
-    monkeypatch.setattr(player, "_load_audio", decode)
+    monkeypatch.setattr(player, "read_audio", decode)
     results = {}
     old = threading.Thread(
         target=lambda: results.update(old=player.load("A", "old")))
@@ -393,7 +393,7 @@ def slow_decode(no_speaker, monkeypatch):
         gate.wait(5)
         return np.full((SR * 3, 2), 0.5, dtype=np.float32)
 
-    monkeypatch.setattr(player, "_load_audio", decode)
+    monkeypatch.setattr(player, "read_audio", decode)
     monkeypatch.setattr(player.waveform, "cached", lambda path: 1)
     yield gate
     gate.set()
@@ -498,9 +498,9 @@ def test_handing_over_during_a_sync_drops_that_sync(no_speaker, monkeypatch):
         if player.current_path("B"):
             player.hand_over("B", "A")
         return np.zeros((round(end / speed) - round(start / speed)
-                         + player._CHUNK_FADE, 2), dtype=np.float32)
+                         + player.CHUNK_FADE, 2), dtype=np.float32)
 
-    monkeypatch.setattr(player, "_stretch_chunk", slow_chunk)
+    monkeypatch.setattr(player, "stretch_chunk", slow_chunk)
     assert not player.sync("B", "A")
     assert player.current_path("A") == "/B"
     assert player._decks["A"].speed == 1.0

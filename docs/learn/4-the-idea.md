@@ -40,7 +40,7 @@ That is the original part of this project, and also the riskiest.
 | Stage | What you get | State, January 2027 |
 |---|---|---|
 | **1. Co-pilot** | A small window beside the DJ software: what next, when, how, why | A first version works; not yet tried in a real set |
-| **2. Rehearsal DJ** | It builds and mixes a set alone; a human listens and criticises | It prepares a set on paper; no sound yet |
+| **2. Rehearsal DJ** | It builds and mixes a set alone; a human listens and criticises | It can prepare and render a set; nobody has judged one by ear yet |
 | **3. Autonomous DJ** | Give it a mood, a length and a style; it plays the set | Not started |
 
 ## Where the knowledge comes from

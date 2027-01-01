@@ -285,7 +285,13 @@ tait. Une seule touche pour « pas ça ».
    (morceaux, moments, techniques, raisons) en interrogeant le copilote de proche en
    proche ; une impasse est défaite. Essai sur 3 départs : 20 minutes en 11 ou 12
    morceaux, 81 à 177 s chacun. L'arc (tenir, monter, reposer, monter, finir) est un
-   choix de départ, à juger par Twill. Reste : produire le son, avec son accord.
+   choix de départ, à juger par Twill.
+   Seconde moitié : `engine/mixdown.py` en fait un fichier son neuf. Chaque morceau
+   entre au tempo de l'autre, hauteur gardée, puis revient au sien en 16 mesures ; une
+   seule basse à la fois ; boucles, coupes et échos suivent les étapes du plan. Calage
+   mesuré sur le son de morceaux fabriqués : moins de 20 ms. Pas encore essayé sur de
+   vrais morceaux : attend l'accord, puis l'oreille, de Twill. À surveiller : des
+   boucles de 4 temps tenues jusqu'à 111 s.
 
 ## 13. Risques
 
