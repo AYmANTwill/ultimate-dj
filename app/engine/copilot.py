@@ -48,7 +48,7 @@ def headline(plan: planner.Plan, exits: tuple[float, ...] = (),
     else:
         wait = ""
     moments = " ou ".join(clock(t) for t in exits or (plan.leave_at,))
-    leave = "boucler" if plan.technique == planner.HOLD_LOOP else "sortir"
+    leave = planner.leave_verb(plan)
     way_in = (f"au hot cue {plan.cue}" if plan.cue
               else f"à {clock(plan.enter_at)}")
     return (f"{leave} à {moments}{wait} · entrer {way_in} "

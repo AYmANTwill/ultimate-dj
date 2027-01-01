@@ -38,7 +38,7 @@ _PEAK = 0.97
 _ECHOES = 6
 _ECHO_KEEPS = 0.6
 _CUTS = ("coupe franche", "écho puis coupe")
-_WAITS = (planner.HOLD_LOOP, planner.RELAY)
+_WAITS = (planner.HOLD_LOOP, planner.RELAY, planner.READY_LOOP)
 
 
 class Piece(NamedTuple):
@@ -82,9 +82,9 @@ def _shared(plan: planner.Plan, bpm_a: float) -> float:
 
 
 def _loop(start: float, beat: float, beats: int, lasts: float,
-          tighten: bool) -> list[Piece]:
-    """`beats` beats turning for `lasts` seconds; tightened, the loop is
-    halved twice over the last two bars."""
+          tighten: bool = False, speed: float = 1.0) -> list[Piece]:
+    """`beats` beats turning for `lasts` seconds of the track; tightened, the
+    loop is halved twice over the last two bars."""
     pieces, left = [], lasts
     while left > 1e-6:
         size = beats * beat
@@ -93,7 +93,7 @@ def _loop(start: float, beat: float, beats: int, lasts: float,
         elif tighten and left <= 8 * beat + 1e-6:
             size = 2 * beat
         size = min(size, left)
-        pieces.append(Piece(start, start + size, 1.0))
+        pieces.append(Piece(start, start + size, speed))
         left -= size
     return pieces
 
@@ -113,6 +113,7 @@ def _back_to_tempo(grid: list, start: float, until: float,
 def schedule(passages: list[Passage]) -> list[Turn]:
     turns: list[Turn] = []
     starts, speed, shared_in, way_in = 0.0, 1.0, 0.0, ""
+    came: planner.Plan | None = None         # the plan that brought it in
     for passage in passages:
         track, plan = passage.track, passage.plan
         grid = get_grid(track)
@@ -120,12 +121,19 @@ def schedule(passages: list[Passage]) -> list[Turn]:
             raise ValueError(f"no beat grid: {track['title']}")
         at = _on_bar(grid, passage.enter_at) if turns else 0.0
         length = float(track["duration"])
-        joined = at + shared_in * speed
+        beat = 60 / beatgrid.bpm_at(grid, at)
+        turning = (_loop(at, beat, came.loop_b, came.waits * 4 * beat,
+                         speed=speed) if came and came.waits else [])
+        let_go = at + (came.loop_b * beat if turning else 0.0)
+        joined = (let_go + shared_in * speed
+                  - sum(p.end - p.start for p in turning))
         leave = (_on_bar(grid, plan.leave_at) if plan
                  else min(length, joined + _LAST_S))
-        pieces = [Piece(at, joined, speed)] if shared_in else []
+        pieces = turning
+        if joined - let_go > 1e-6:
+            pieces.append(Piece(let_go, joined, speed))
         pieces += _back_to_tempo(grid, joined, leave, speed)
-        here = pieces[-1].end if pieces else at
+        here = pieces[-1].end if pieces else let_go
         if leave > here:
             pieces.append(Piece(here, leave, 1.0))
         next_starts = starts + sum(p.lasts for p in pieces)
@@ -143,7 +151,7 @@ def schedule(passages: list[Passage]) -> list[Turn]:
         turns.append(Turn(track, starts, tuple(pieces), shared_in,
                           shared_out, way_in, way_out))
         if plan:
-            speed = 1 + plan.bridge.stretch
+            speed, came = 1 + plan.bridge.stretch, plan
             starts, shared_in, way_in = next_starts, shared_out, way_out
     return turns
 

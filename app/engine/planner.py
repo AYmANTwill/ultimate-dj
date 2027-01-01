@@ -30,11 +30,17 @@ _LEAD_BARS = 4               # time the DJ needs to get ready
 # A way out SPFDJ teaches and Twill uses: A turns on a four-beat loop until B
 # drops. How often he does is not settled (docs/JARVIS_DJ.md, part 9).
 HOLD_LOOP = "boucle jusqu'au drop"
-_HOLD_BARS = (8, 64)
+_HOLD_BARS = (8, 16)         # a longer loop is for the track that waits
 _HOLD_GOALS = ("hold", "lift", "tease")
 # Lining up phrases is not enough: B drops where a part of A ends, so that
 # neither drops over the other nor leaves a hole (docs/METHODES_MIXAGE.md).
 RELAY = "passage de relais"
+# Twill's own way, "a sauce prepared in advance": B turns in the loop saved
+# with its hot cue until the right moment. Measured on the set of 2026-09-11:
+# it waits 9 to 44 s, then A stays 11 to 40 s more.
+READY_LOOP = "prêt en boucle"
+_WAIT_BARS = 8
+_AFTER_BARS = 32             # at most, from the release to B's drop
 # Twill starts nearly every track from a hot cue, set track by track:
 # no pad has a fixed meaning: 1 to 3 are used here because they fall early in
 # the tracks. What each cue is for will come from the commented sets.
@@ -63,6 +69,8 @@ class Plan(NamedTuple):
     why: str
     steps: tuple[str, ...]
     cue: int | None = None   # the DJ's own hot cue that starts B there
+    waits: int = 0           # bars B turns in its saved loop first
+    loop_b: int = 0          # beats of that loop
 
 
 # (tempo of B / tempo of A, beats looped on A, beats of B, name)
@@ -170,6 +178,36 @@ class _Track:
                                                  % _PHRASE_BARS)})
         return found
 
+    def ready_loops(self, cues: dict[int, float] | None) -> list[dict]:
+        """Hot cues saved as loops of whole bars, with a drop not too far."""
+        found = []
+        for pad, cue in sorted((cues or {}).items()):
+            beats = round(getattr(cue, "loop", 0.0) * self.bpm / 60)
+            part = self.section_at(cue + 0.05)
+            if beats < 4 or beats % 4 or not part or not self.on_beat(cue):
+                continue
+            let_go = cue + beats * 60 / self.bpm
+            drop = next((s["start"] for s in self.sections
+                         if s["label"] == "drop" and self.on_beat(s["start"])
+                         and s["start"] > let_go - 0.1), None)
+            after = (None if drop is None
+                     else round((drop - let_go) / self.bar_length()))
+            if after is not None and after <= _AFTER_BARS:
+                waits = -(-_WAIT_BARS * 4 // beats) * beats // 4
+                found.append({**part, "start": float(cue), "cue": pad,
+                              "off_phrase": False, "loop": beats,
+                              "waits": waits, "after": after})
+        return found
+
+    def endings(self, bars: int, after: float) -> list[tuple[float, dict]]:
+        """Moments `bars` before a part gives way to another."""
+        found = []
+        for s in self.sections[:-1]:
+            moment = s["end"] - bars * self.bar_length()
+            if moment >= after and self.on_beat(moment):
+                found.append((moment, s))
+        return found
+
 
 def _overlap(section_b: dict, left_a: float, bar: float) -> int:
     """Bars both tracks can share, in whole phrases."""
@@ -182,6 +220,9 @@ def _wanted_step(goal: str) -> float:
     return {"lift": 1.5, "rest": -2.5, "shock": 1.0, "tease": -1.0,
             "end": -1.5}.get(goal, 0.0)
 
+
+# Techniques during which both tracks are heard at length
+_LAYERED = ("mélange long", "échange de basses", HOLD_LOOP, RELAY, READY_LOOP)
 
 # goal -> sections of B that serve it, best first
 _ENTER_ON = {
@@ -230,7 +271,8 @@ def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
 
 
 def _steps(technique: str, link: Bridge, bars: int, stretch: float,
-           goal: str = "hold") -> tuple[str, ...]:
+           goal: str = "hold", after: int = 0) -> tuple[str, ...]:
+    """`after`: bars from the end of B's waiting loop to its drop."""
     steps = []
     if abs(stretch) >= 0.001:
         steps.append(f"régler B à {100 * stretch:+.1f} % de tempo")
@@ -252,6 +294,12 @@ def _steps(technique: str, link: Bridge, bars: int, stretch: float,
                     if goal in ("lift", "tease") else ()),
                   f"{bars} mesures plus tard, le drop de B tombe : sortir A "
                   "et rendre le grave à B"]
+    elif technique == READY_LOOP:
+        steps += ["lancer B, grave coupé : il tourne dans sa boucle, prêt",
+                  f"{bars - after} mesures plus tard, sortir B de la boucle",
+                  (f"{after} mesures plus tard, son drop tombe : " if after
+                   else "aussitôt, son drop tombe : ")
+                  + "rendre le grave à B, sortir A"]
     elif technique == RELAY:
         steps += [f"lancer B, grave coupé, {bars} mesures avant la fin de la "
                   "partie de A",
@@ -267,6 +315,12 @@ def _steps(technique: str, link: Bridge, bars: int, stretch: float,
                   f"échanger les graves à la mesure {max(1, bars // 2)}",
                   "sortir A à la fin de la phrase"]
     return tuple(steps)
+
+
+def leave_verb(plan: Plan) -> str:
+    """What the DJ does at `leave_at`."""
+    return {HOLD_LOOP: "boucler", READY_LOOP: "lancer B"}.get(
+        plan.technique, "sortir")
 
 
 def _with_cue(steps: tuple[str, ...], enter: dict) -> tuple[str, ...]:
@@ -320,6 +374,29 @@ def every_plan(a: dict, b: dict, goal: str, now: float,
     mood_fit = max(0.0, 1 - abs(step - _wanted_step(goal)) / 4)
     found: list[Plan] = []
     ready = now + _LEAD_BARS * bar
+
+    def add(technique: str, reason: str, moment: float, enter: dict,
+            bars: int, lands_on: str, waits: int = 0) -> None:
+        if technique in _LAYERED and left.vocal >= 75 and right.vocal >= 75:
+            return                                   # two singers at once
+        wanted = _ENTER_ON[goal]
+        place = max(worth * (1 - wanted.index(label) / len(wanted))
+                    if label in wanted else 0.0
+                    for label, worth in ((enter["label"], 1.0),
+                                         (lands_on, _LATER)))
+        wait = (moment - now) / bar
+        soon = max(0.0, 1 - max(0.0, wait - 32) / 96)
+        comfort = 1 - max(0.0, abs(link.stretch) - _COMFORT) / 0.05
+        score = 100 * (0.35 * place + 0.25 * mood_fit + 0.15 * soon
+                       + 0.15 * max(0.0, comfort) + 0.10 * fit)
+        score = min(100.0, score + (_OWN_CUE if enter["cue"] else 0))
+        steps = _steps(technique, link, bars, link.stretch, goal,
+                       enter.get("after", 0))
+        found.append(Plan(
+            technique, moment, enter["start"], bars, link, enter["label"],
+            round(score, 1), reason, _with_cue(steps, enter), enter["cue"],
+            waits, enter["loop"] if waits else 0))
+
     for enter in right.entries(cues):
         to_drop = right.bars_to_drop(enter)
         for moment, starting in (left.exits(ready)
@@ -331,28 +408,16 @@ def every_plan(a: dict, b: dict, goal: str, now: float,
                                            left.bars_left(moment))
             if enter["off_phrase"] and technique != HOLD_LOOP:
                 continue       # only a looping A has no phrase to respect
-            lands_on = enter["label"]
             if technique in (HOLD_LOOP, RELAY):
-                bars, lands_on = to_drop, "drop"
-            if technique in ("mélange long", "échange de basses",
-                             HOLD_LOOP, RELAY) \
-                    and left.vocal >= 75 and right.vocal >= 75:
-                continue                         # two singers at once
-            wanted = _ENTER_ON[goal]
-            place = max(worth * (1 - wanted.index(label) / len(wanted))
-                        if label in wanted else 0.0
-                        for label, worth in ((enter["label"], 1.0),
-                                             (lands_on, _LATER)))
-            wait = (moment - now) / bar
-            soon = max(0.0, 1 - max(0.0, wait - 32) / 96)
-            comfort = 1 - max(0.0, abs(link.stretch) - _COMFORT) / 0.05
-            score = 100 * (0.35 * place + 0.25 * mood_fit + 0.15 * soon
-                           + 0.15 * max(0.0, comfort) + 0.10 * fit)
-            score = min(100.0, score + (_OWN_CUE if enter["cue"] else 0))
-            found.append(Plan(
-                technique, moment, enter["start"], bars, link,
-                enter["label"], round(score, 1), reason,
-                _with_cue(_steps(technique, link, bars, link.stretch, goal),
-                          enter), enter["cue"]))
+                add(technique, reason, moment, enter, to_drop, "drop")
+            else:
+                add(technique, reason, moment, enter, bars, enter["label"])
+    if goal in _HOLD_GOALS and link.ratio == 1:
+        for enter in right.ready_loops(cues):
+            bars = enter["waits"] + enter["after"]
+            for moment, _ in left.endings(bars, ready):
+                add(READY_LOOP, "B attend dans sa boucle, et son drop tombe "
+                    "là où la partie de A s'arrête", moment, enter, bars,
+                    "drop", enter["waits"])
     found.sort(key=lambda p: (-p.score, p.leave_at, p.enter_at))
     return found

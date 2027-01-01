@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from app.engine import planner
+from app.engine.rekordbox_bridge import HotCue
 
 
 def _track(bpm, energy=6.0, camelot="8A", vocal=0, labels=None):
@@ -152,6 +153,49 @@ def test_a_cue_off_the_phrase_needs_a_looping_track():
                                              limit=9, cues={1: 5 * bar})
                     if p.cue]
             assert all(p.technique == planner.HOLD_LOOP for p in used)
+
+
+def _ready(a, b, cues, goal="hold"):
+    return [p for p in planner.every_plan(a, b, goal, 0.0, cues)
+            if p.technique == planner.READY_LOOP]
+
+
+@pytest.mark.parametrize("beats, waits", [(4, 8), (8, 8), (32, 8), (64, 16)])
+def test_a_track_waits_in_its_saved_loop_for_the_end_of_a_part(beats, waits):
+    """B's drop comes at bar 16; its loop starts the track."""
+    a, b = _track(140), _track(140)
+    bar = 240 / 140
+    found = _ready(a, b, {1: HotCue(0.0, beats / 4 * bar)})
+    assert found
+    ends = {round(s["end"], 1) for s in json.loads(a["sections"])}
+    for plan in found:
+        after = 16 - beats // 4
+        assert (plan.waits, plan.loop_b, plan.bars) == (
+            waits, beats, waits + after)
+        assert round(plan.leave_at + plan.bars * bar, 1) in ends
+        assert "lancer B au hot cue 1" in plan.steps[0]
+        assert "sortir B de la boucle" in plan.steps[1]
+
+
+def test_only_a_saved_loop_can_wait():
+    bar = 240 / 140
+    a, b = _track(140), _track(140)
+    assert not _ready(a, b, {1: 0.0})                     # a plain cue
+    assert not _ready(a, b, {1: HotCue(0.0, bar / 2)})    # not a whole bar
+    assert not _ready(a, b, {7: HotCue(70 * bar, 2 * bar)})   # last drop gone
+    for goal in ("rest", "shock", "style", "end"):
+        assert not _ready(a, b, {1: HotCue(0.0, bar)}, goal)
+
+
+def test_the_outgoing_track_is_never_frozen_for_long():
+    """A minute of loop is for the track that waits, not for the one leaving."""
+    late_drop = _track(140, labels=[("intro", 40), ("drop", 32)])
+    short = _track(140, labels=[("intro", 16), ("drop", 32), ("break", 8),
+                                ("drop", 8), ("groove", 32)])
+    for b in (late_drop, _track(140)):
+        for plan in planner.every_plan(short, b, "hold", 60.0, None):
+            if plan.technique == planner.HOLD_LOOP:
+                assert plan.bars <= 16
 
 
 def test_without_a_cue_the_first_step_is_to_set_one():

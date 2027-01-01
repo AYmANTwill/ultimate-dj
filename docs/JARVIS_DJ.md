@@ -70,6 +70,7 @@ risque. L'agent n'en propose une que si ses conditions sont **mesurées** vraies
 | Échange de basses | deux kicks calés, début de phrase | un seul grave, choc net | trou si raté d'un temps |
 | Drop sur drop | deux drops alignés à la mesure | surprise et puissance | clés qui se heurtent |
 | Sortie sur break | A en break, B entre avec son kick | relance sans effort | B trop faible |
+| **Prêt en boucle** | B a un hot cue en boucle et un drop à 32 mesures au plus | attendre le moment idéal, drop à la fin d'une partie de A | attente trop longue si la salle l'entend |
 | Boucle qui raccourcit (4, 2, 1, 1/2) | 8 à 16 mesures avant un drop | tension | lasse après deux fois |
 | Écho puis coupe | fin de phrase, clés incompatibles | cacher un changement brutal | perte d'énergie |
 | Coupe franche | premier temps d'une phrase | choquer | perd la piste si gratuit |
@@ -201,7 +202,12 @@ puis tempo, sauts et boucles la font avancer. Un seul set : ce sont des pistes.
   le pad lance la boucle et le bouton en sort. Relecture corrigée : basses coupées à
   la sortie 15 fois, rendues dans les 15 s 13 fois. Reste flou : 22 passages sur 43
   semblent encore finir boucle active.
-  **À faire** : faire attendre B en boucle dans les plans, au lieu de figer A.
+  Mesuré sur 26 cas : l'attente dure 9 à 44 s (18 en général, 107 au plus), la boucle
+  fait surtout 8 ou 32 temps, puis l'ancien morceau reste encore 11 à 40 s.
+  **Fait** : « prêt en boucle » dans les plans, le set préparé et le son. B tourne au
+  moins 8 mesures, basses coupées, puis est libéré pour que son drop tombe à la fin
+  d'une partie de A. 279 morceaux ont une boucle qui le permet. A n'est plus figé
+  plus de 16 mesures. À juger à l'oreille.
 - **Effets = mélange.** 93 % de ceux que la salle entend tombent quand les deux
   morceaux jouent.
 - **Sauts = morceau qui part.** 85 % dans sa dernière minute ; la salle en entend
@@ -291,8 +297,8 @@ tait. Une seule touche pour « pas ça ».
    entre au tempo de l'autre, hauteur gardée, puis revient au sien en 16 mesures ; une
    seule basse à la fois ; boucles, coupes et échos suivent les étapes du plan. Calage
    mesuré sur le son de morceaux fabriqués : moins de 20 ms. Pas encore essayé sur de
-   vrais morceaux : attend l'accord, puis l'oreille, de Twill. À surveiller : des
-   boucles de 4 temps tenues jusqu'à 111 s.
+   vrais morceaux : attend l'accord, puis l'oreille, de Twill. Les
+   boucles de 111 s vues au premier essai n'existent plus : c'est B qui attend.
 
 ## 13. Risques
 

@@ -18,6 +18,8 @@ def test_the_headline_says_where_and_how():
         "sortir à 1:42 · entrer à 0:41 (drop) · échange de basses")
     assert copilot.headline(_plan(technique=planner.HOLD_LOOP, cue=2)) == (
         "boucler à 1:42 · entrer au hot cue 2 (drop) · boucle jusqu'au drop")
+    assert copilot.headline(_plan(technique=planner.READY_LOOP, cue=1)
+                            ).startswith("lancer B à 1:42 · entrer au hot")
     assert copilot.headline(_plan(), (102.0, 144.0)).startswith(
         "sortir à 1:42 ou 2:24 ·")
     assert copilot.headline(_plan(), (102.0, 144.0), 90.0, 140.0).startswith(

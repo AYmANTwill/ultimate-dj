@@ -58,6 +58,16 @@ def test_a_track_is_alone_for_a_while_after_a_long_overlap():
                                ) == pytest.approx(10 + 128 + rehearsal.ALONE_S)
 
 
+def test_a_track_that_waited_is_behind_the_clock():
+    """8 bars in a 4-beat loop at 120: 16 s pass, the track moves by 2."""
+    plan = _plan(60.0, bars=16, waits=8, loop_b=4)
+    late = rehearsal.late_by(_row("a"), _row("b"), plan)
+    assert late == pytest.approx(14)
+    # Shared 32 s, of which 14 did not move the track, then 30 s alone.
+    assert rehearsal.free_from(_row("a"), plan, late) == pytest.approx(
+        10 + max(rehearsal.HEARD_S, 32 - 14 + rehearsal.ALONE_S))
+
+
 def test_the_same_technique_is_not_used_three_times_in_a_row(monkeypatch):
     def advise(current, played, goal="hold", since=0.0, cues=None,
                position=None):

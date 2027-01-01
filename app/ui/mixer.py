@@ -845,10 +845,11 @@ class MixerPage(ctk.CTkFrame):
                      "de temps sur A")
             return
         plan = found[0]
-        leave = ("boucler" if plan.technique == planner.HOLD_LOOP
-                 else "sortir de")
+        verb = planner.leave_verb(plan)
+        leave = {"sortir": "sortir de A", "boucler": "boucler A"}.get(
+            verb, verb)
         self._plan_label.configure(text=(
-            f"{plan.technique.capitalize()} · {leave} A à "
+            f"{plan.technique.capitalize()} · {leave} à "
             f"{_clock(plan.leave_at)} · entrer dans B à "
             f"{_clock(plan.enter_at)} ({plan.enters_on}) — {plan.why}\n"
             + "  ›  ".join(plan.steps)))

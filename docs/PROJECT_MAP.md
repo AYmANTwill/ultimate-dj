@@ -341,6 +341,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Prêt en boucle | Technique de Twill ajoutée au planificateur, au set préparé et au son ; A n'est plus tenu en boucle plus de 16 mesures. Journal d'erreurs : plus de message perdu quand plusieurs programmes y écrivent. |
 | 2027-01-01 | Tous les panneaux expliqués | À la demande de Twill : README centré sur toute l'app, visite bouton par bouton, installation pas à pas (`docs/learn/install.md`), 9 captures de plus. |
 | 2027-01-01 | Boucles lues à l'endroit | 70 % des hot cues de Twill sont des boucles enregistrées : le morceau suivant y attend son moment. `rekordbox_bridge.HotCue` porte leur longueur, `set_story` en tient compte. |
 | 2027-01-01 | Son d'un set préparé | `engine/mixdown.py` : fichier neuf, morceaux seulement lus, aucun fichier remplacé. Calage sous 20 ms sur des morceaux fabriqués. Planificateur : « drop sur drop » n'est plus annoncé sans temps commun. |

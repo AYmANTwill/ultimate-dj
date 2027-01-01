@@ -20,6 +20,8 @@ uses [Semantic Versioning](https://semver.org/).
   with the controller connected it counts the bars before the exit
 - Recorded sets can be read back: where each track was entered and left
 - Live can record the DJ's spoken comments beside the set
+- "Ready in a loop": the next track waits in the loop saved with its hot cue and
+  is let go so that its drop lands where a part of the current track ends
 - A whole set prepared on paper: tracks, moments, techniques and reasons
   (`python -m app.engine.rehearsal "title" --minutes 20`), and written as a new
   sound file with `--sound new.wav`
@@ -37,6 +39,7 @@ uses [Semantic Versioning](https://semver.org/).
 - New front page and user manual; finished plans moved to docs/archive
 
 ### Fixed
+- The log no longer loses messages when several programs write in it
 - Hot cues saved as loops are read as loops: the exit button was taken for a start
 - No more "drop on drop" announced when the two tracks share no time
 - The small window no longer puts first a track that goes against the intention

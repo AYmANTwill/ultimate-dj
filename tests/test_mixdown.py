@@ -157,6 +157,38 @@ def test_the_loop_is_halved_before_the_drop_when_asked(tmp_path):
     assert loops == [4] * 6 + [2, 2] + [1] * 4
 
 
+@pytest.mark.parametrize("bpm_b", [
+    120, pytest.param(124, marks=needs_ffmpeg)])
+def test_a_waiting_track_is_let_go_on_time(tmp_path, bpm_b):
+    """B turns 8 bars in its first bar, then runs 8 bars to its drop."""
+    a = _file(tmp_path, "a", 120, 1000, bass_hz=50)
+    b = _file(tmp_path, "b", bpm_b, 4000, bass_hz=90)
+    plan = _plan(a, b, planner.READY_LOOP, 16, 8, 16)._replace(
+        waits=8, loop_b=4)
+    passages = _set(a, b, plan)
+    first, second = mixdown.schedule(passages)
+    assert second.starts == pytest.approx(plan.leave_at)
+    bar = 240 / bpm_b
+    turning = [p for p in second.pieces if p.start == pytest.approx(
+        plan.enter_at)]
+    assert len(turning) == 8
+    assert sum(p.lasts for p in turning) == pytest.approx(16.0)
+    run = second.pieces[8]
+    assert run.start == pytest.approx(plan.enter_at + bar)
+    assert run.end == pytest.approx(plan.enter_at + 9 * bar)
+    assert first.ends == pytest.approx(plan.leave_at + 32.0)
+    y = mixdown.mix(passages)
+    drop = plan.leave_at + 32.0
+    assert _bass(y, 50, drop - 8, drop - 1) > 10 * _bass(y, 90, drop - 8,
+                                                         drop - 1)
+    assert _bass(y, 90, drop + 1, drop + 8) > 10 * _bass(y, 50, drop + 1,
+                                                         drop + 8)
+    of_a, of_b = _clicks(y, 1000), _clicks(y, 4000)
+    both = [t for t in of_a if plan.leave_at + 18 < t < drop - 1]
+    assert len(both) > 20
+    assert max(np.abs(of_b - t).min() for t in both) < 0.020
+
+
 def test_nothing_clips_and_loudness_is_even(tmp_path):
     a = _file(tmp_path, "a", 120, 1000, bass_hz=50)
     b = _file(tmp_path, "b", 120, 4000, bass_hz=90)
