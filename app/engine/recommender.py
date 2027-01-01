@@ -53,6 +53,14 @@ _SAMPLE = 400                # real transitions kept to grade any criteria
 
 _MOOD_NEAR = 95              # closest 5 % of the library
 
+# What the DJ wants to do with the floor (planner.GOALS). "hold" is the plain
+# ranking. Energy steps are on the 0-10 scale of engine.mood.
+_GOAL_STEP = {"lift": 1.5, "rest": -2.5, "tease": -1.0, "end": -1.5,
+              "shock": 1.0}
+_GOAL_POINTS = 100.0         # weight of a goal, in points of score
+_STEP_WIDTH = 2.5            # this far from the wanted step, no help left
+_BRIDGE_STRETCH = 0.03
+
 _MIN_SET = 4                 # shorter sessions are tests, not sets
 _MIN_MOVES = 150             # below that, habits are not measurable
 _WARM_UP_SETS = 3            # habits need some past before we learn from them
@@ -77,6 +85,8 @@ class _Library:
         self.tracks = tracks
         self.index = {_norm(t["path"]): i for i, t in enumerate(tracks)}
         self.tempo = np.log2([float(t["bpm"]) for t in tracks])
+        self.energy = np.array([float(t.get("energy") or np.nan)
+                                for t in tracks])
         codes = [to_camelot(t.get("camelot") or "") for t in tracks]
         self.key = np.array([0 if c == "?" else int(c[:-1]) for c in codes])
         self.mode = np.array([c[-1] for c in codes])
@@ -271,12 +281,42 @@ class Recommender:
         found = (self.lib.index.get(_norm(t["path"])) for t in tracks)
         return [i for i in found if i is not None]
 
+    def _serves(self, a: int, goal: str) -> np.ndarray:
+        """0-1, how well each track serves a goal after track a."""
+        lib = self.lib
+        step = np.nan_to_num(lib.energy - lib.energy[a])
+        fit = np.clip(1 - np.abs(step - _GOAL_STEP.get(goal, 0.0))
+                      / _STEP_WIDTH, 0, 1)
+        if goal == "shock":              # louder AND from somewhere else
+            away = 1 - np.clip(lib.mood @ lib.mood[a], 0, 1)
+            fit = (fit + away) / 2
+        return fit
+
+    def _allowed(self, a: int, goal: str) -> np.ndarray:
+        """Tracks that can serve the goal at all."""
+        lib = self.lib
+        if goal == "style":
+            return lib.folder != lib.folder[a]
+        if goal == "tempo":
+            from app.engine import planner
+            links = [planner.bridge(float(lib.tracks[a]["bpm"]),
+                                    float(t["bpm"])) for t in lib.tracks]
+            return np.array([bool(
+                link and link.ratio != 1
+                and abs(link.stretch) <= _BRIDGE_STRETCH) for link in links])
+        return np.ones(len(lib.tracks), dtype=bool)
+
     def rate(self, played: list[int],
-             criteria: frozenset[str] | None = None
+             criteria: frozenset[str] | None = None, goal: str = "hold"
              ) -> tuple[np.ndarray, np.ndarray]:
         """(utility, score) of every track after played[-1], 👍 / 👎
         included. Scores stop at 100; utility ranks without ties."""
-        weights = self._weights_for(criteria or DEFAULT_CRITERIA)
+        criteria = criteria or DEFAULT_CRITERIA
+        # These two leave the crate, or the tempo, on purpose.
+        criteria = (criteria - {"style": {"folder"},
+                                "tempo": {"folder", "tempo"}}.get(goal, set())
+                    or frozenset({"key"}))
+        weights = self._weights_for(criteria)
         out = _features(self.lib, self.habits, played) @ weights
         scale = np.percentile(self.sample @ weights, np.arange(101))
         point = (scale[90] - scale[10]) / 100
@@ -285,18 +325,22 @@ class Recommender:
             i = self.lib.index.get(_norm(path))
             if i is not None:
                 out[i] += points * point
+        if goal in _GOAL_STEP:
+            out = out + _GOAL_POINTS * point * (
+                self._serves(played[-1], goal) - 1)
         return out, np.interp(out, scale, np.arange(101))
 
     def suggest(self, track: dict, played: list[dict] = (),
-                limit: int = 10, criteria: frozenset[str] | None = None
-                ) -> list[Suggestion] | None:
+                limit: int = 10, criteria: frozenset[str] | None = None,
+                goal: str = "hold") -> list[Suggestion] | None:
         current = self._indexes([track])
         if not current:
             return None
         before = [i for i in self._indexes(played) if i != current[0]]
         order = [*before, current[0]]
-        utility, scores = self.rate(order, criteria)
-        utility[~_playable(self.lib, order)] = -np.inf
+        utility, scores = self.rate(order, criteria, goal)
+        utility[~(_playable(self.lib, order)
+                  & self._allowed(order[-1], goal))] = -np.inf
         out, names = [], set()
         for i in np.argsort(-utility):
             if len(out) == limit or utility[i] == -np.inf:
@@ -305,7 +349,7 @@ class Recommender:
                 names.add(self.lib.name[i])
                 out.append(Suggestion(self.lib.tracks[i],
                                       round(float(scores[i]), 1),
-                                      self.reason(order[-1], int(i))))
+                                      self.reason(order[-1], int(i), goal)))
         return out
 
     def score(self, a: dict, b: dict) -> float | None:
@@ -315,9 +359,25 @@ class Recommender:
         return round(float(
             self.rate(pair[:1])[1][pair[1]]), 1)
 
-    def reason(self, a: int, b: int) -> str:
+    def _goal_fact(self, a: int, b: int, goal: str) -> str:
+        """What the DJ asked for, when this track really brings it."""
+        lib = self.lib
+        step = lib.energy[b] - lib.energy[a]
+        if goal in _GOAL_STEP and step * _GOAL_STEP[goal] > 0.25:
+            return f"énergie {step:+.1f}".replace(".", ",")
+        if goal == "style":
+            return "autre dossier"
+        if goal == "tempo":
+            from app.engine import planner
+            return planner.bridge(float(lib.tracks[a]["bpm"]),
+                                  float(lib.tracks[b]["bpm"])).name
+        return ""
+
+    def reason(self, a: int, b: int, goal: str = "hold") -> str:
         """Why b after a, strongest fact first."""
-        lib, habits, facts = self.lib, self.habits, []
+        lib, habits = self.lib, self.habits
+        asked = self._goal_fact(a, b, goal)
+        facts = [asked] if asked else []
         moves = int(habits.moves[a, b])
         if moves:
             facts.append(f"déjà enchaînés {moves}×")
@@ -409,13 +469,13 @@ def _build(conn: sqlite3.Connection, state: tuple) -> None:
 
 
 def suggest(conn: sqlite3.Connection, track: dict, played: list[dict] = (),
-            limit: int = 10, criteria: frozenset[str] | None = None
-            ) -> list[Suggestion] | None:
+            limit: int = 10, criteria: frozenset[str] | None = None,
+            goal: str = "hold") -> list[Suggestion] | None:
     model = get(conn)
     if model is None:
         return None
     known = len(model.weights)
-    found = model.suggest(track, played, limit, criteria)
+    found = model.suggest(track, played, limit, criteria, goal)
     if len(model.weights) > known:
         _save(model)
     return found

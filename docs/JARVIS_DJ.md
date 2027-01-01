@@ -243,7 +243,10 @@ tait. Une seule touche pour « pas ça ».
 
 1. **Planificateur** : moteur fait (`app/engine/planner.py`), testé ; affiché
    dans le Mixer avec les 8 intentions ; reste à le faire juger à l'oreille.
-2. **Intentions** : les huit boutons, reliés à l'énergie et à l'ambiance.
+2. **Intentions** : fait dans le Mixer. Elles choisissent aussi les morceaux
+   proposés : sur 150 morceaux, Monter donne +1,1 d'énergie (bon sens 91 %),
+   Reposer -1,5 (87 %). Changer de style quitte le dossier, Changer de tempo ne
+   garde que les tempos qui se rejoignent. Dosage à juger par Twill.
 3. **Tes raisons** : set du 11/09 lu (`app/engine/set_story.py`), premières
    habitudes mesurées ; questions posées, réponses attendues.
 4. **Goût général** : plafond atteint avec les extraits de 30 s (01/01, 9 106

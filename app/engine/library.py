@@ -1454,15 +1454,18 @@ def find_transitions(
     limit: int = 10,
     played: list[dict] = (),
     criteria: frozenset[str] | None = None,
+    goal: str = "hold",
 ) -> list[tuple[dict, float]]:
     """Best tracks to play after `track`, `played` being the set so far.
-    `criteria` limits what counts (recommender.CRITERIA), None = everything.
+    `criteria` limits what counts (recommender.CRITERIA), None = everything;
+    `goal` is what the DJ wants to do with the floor (planner.GOALS).
 
     Learned from the DJ's Rekordbox sets when there are enough of them; each
     track then carries a "why" text. Otherwise ranked by transition_score.
     """
     from app.engine import recommender
-    learned = recommender.suggest(conn, track, played, limit, criteria)
+    learned = recommender.suggest(conn, track, played, limit, criteria,
+                                  goal)
     if learned is not None:
         return [({**s.track, "why": s.reason}, s.score) for s in learned]
     skip = {track["path"], *(t["path"] for t in played)}

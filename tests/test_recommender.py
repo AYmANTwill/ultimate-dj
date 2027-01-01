@@ -170,3 +170,59 @@ def test_library_falls_back_without_history(monkeypatch):
     setlist = library.build_setlist_auto(None, tracks[0], 6)
     paths = [t["path"] for t, _ in setlist]
     assert len(set(paths)) == 6 and all("/house/" in p for p in paths)
+
+
+# ── What the DJ wants to do with the floor ───────────────────────
+
+@pytest.fixture(scope="module")
+def lively():
+    """Energy from 2 to 7.8 inside each crate; a third crate at 4/3 of the
+    house tempo."""
+    tracks = [{**t, "energy": 2 + 0.2 * (i % 30)}
+              for i, t in enumerate(_tracks())]
+    tracks += [{"path": f"/m/dnb/{i}.wav", "title": f"dnb {i}",
+                "bpm": 124 * 4 / 3, "camelot": "1A", "energy": 5.0}
+               for i in range(5)]
+    return recommender.Recommender(tracks, _history(tracks))
+
+
+def _steps(model, goal):
+    now = model.lib.tracks[45]                       # techno, energy 5
+    return [s.track["energy"] - now["energy"]
+            for s in model.suggest(now, limit=5, goal=goal)]
+
+
+def test_the_wish_moves_the_energy(lively):
+    plain = np.mean(_steps(lively, "hold"))
+    assert np.mean(_steps(lively, "lift")) > max(0.5, plain)
+    assert np.mean(_steps(lively, "rest")) < min(-1, plain)
+
+
+def test_holding_is_the_plain_ranking(lively):
+    now = lively.lib.tracks[45]
+    assert lively.suggest(now) == lively.suggest(now, goal="hold")
+
+
+def test_changing_style_leaves_the_crate(lively):
+    found = lively.suggest(lively.lib.tracks[45], limit=8, goal="style")
+    assert found and all("/techno/" not in s.track["path"] for s in found)
+    assert all("autre dossier" in s.reason for s in found)
+
+
+def test_changing_tempo_only_offers_tempos_that_meet(lively):
+    found = lively.suggest(lively.lib.tracks[0], goal="tempo")
+    assert found and all("/dnb/" in s.track["path"] for s in found)
+    assert found[0].reason.startswith("boucle de 3 temps contre 4")
+
+
+def test_the_reason_says_what_was_asked(lively):
+    now = lively.lib.tracks[45]
+    assert lively.suggest(now, goal="rest")[0].reason.startswith("énergie -")
+    assert "énergie" not in lively.suggest(now)[0].reason
+
+
+@pytest.mark.parametrize("goal", ["hold", "lift", "rest", "tease", "shock",
+                                  "style", "tempo", "end"])
+def test_tracks_without_energy_or_mood_still_work(model, goal):
+    found = model.suggest(model.lib.tracks[0], goal=goal)
+    assert all(0 <= s.score <= 100 for s in found)

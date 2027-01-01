@@ -263,6 +263,7 @@ class MixerPage(ctk.CTkFrame):
         self.xfade = None
         self._decks_built = False
         self._hot_cues: dict[str, dict[int, float]] = {}
+        self._goal = "hold"                  # what the DJ wants: _GOALS
 
     _VOTE_KEY_SEQS = ("<KeyPress-f>", "<KeyPress-d>", "<KeyPress-x>")
 
@@ -544,11 +545,11 @@ class MixerPage(ctk.CTkFrame):
             target=self._tx_thread, args=(match,), daemon=True).start()
 
     def _tx_thread(self, track: dict):
-        criteria = frozenset(self._criteria)
+        criteria, goal = frozenset(self._criteria), self._goal
         try:
             transitions = find_transitions(get_connection(), track, limit=20,
                                            played=self._played,
-                                           criteria=criteria)
+                                           criteria=criteria, goal=goal)
         except Exception as e:
             log_error("find_transitions failed", e)
             transitions = []
@@ -563,7 +564,7 @@ class MixerPage(ctk.CTkFrame):
                 verdicts[t["path"]] = ("absent", None)
         # A newer choice of track or criteria makes this answer obsolete.
         self.after(0, lambda: self._selected is track
-                   and criteria == self._criteria
+                   and (criteria, goal) == (self._criteria, self._goal)
                    and self._render_transitions(transitions, verdicts))
 
     def _show_reasons(self, match: dict, score: float):
@@ -574,8 +575,11 @@ class MixerPage(ctk.CTkFrame):
              f"{(self._selected.get('title') or '?')[:60]}\n"
              f"→  {(match.get('title') or '?')[:60]}\n\n"
              f"•  {reasons or 'proche de tes habitudes'}\n\n"
-             f"Score {score:.0f} : mieux que {score:.0f} % des enchaînements "
-             "que tu as vraiment joués dans Rekordbox.")
+             + (f"Score {score:.0f} : mieux que {score:.0f} % des "
+                "enchaînements que tu as vraiment joués dans Rekordbox."
+                if self._goal == "hold" else
+                f"Score {score:.0f} : tes habitudes, corrigées par ce que tu "
+                "veux faire de la salle."))
 
     def _show_breakdown(self, row: tuple):
         """Modal popup explaining how this transition scored what it
@@ -808,7 +812,7 @@ class MixerPage(ctk.CTkFrame):
             font=font(11, "bold"), fg_color=COLORS["bg_input"],
             button_color=COLORS["accent"], text_color=COLORS["text"],
             dropdown_fg_color=COLORS["bg_card"],
-            command=lambda _goal: self._show_plan())
+            command=self._choose_goal)
         self._goal_menu.set(next(iter(_GOALS)))
         self._goal_menu.pack(side="left", padx=(0, 10))
         self._plan_label = ctk.CTkLabel(
@@ -822,13 +826,23 @@ class MixerPage(ctk.CTkFrame):
                            - 180)))
         attach_tooltip(self._goal_menu, "Où veux-tu emmener la salle ?")
 
+    def _choose_goal(self, name: str):
+        """The wish changes which tracks are proposed, and how to bring in
+        the one already loaded."""
+        self._goal = _GOALS[name]
+        self._show_plan()
+        if self._selected:
+            self._criteria_label.configure(text="Calcul…",
+                                           text_color=COLORS["accent"])
+            self._suggest_from(self._selected)
+
     def _show_plan(self):
         """One line for the best plan, its gestures underneath."""
         if not self._selected or not self._b_track:
             self._plan_label.configure(text="")
             return
         found = planner.plans(self._selected, self._b_track,
-                              _GOALS[self._goal_menu.get()],
+                              self._goal,
                               now=player.position("A"), limit=1,
                               cues=self._hot_cues.get(rekordbox_bridge
                                   ._norm_path(self._b_track["path"])))
