@@ -441,6 +441,10 @@ where the L1 and L4 signals brought no measurable gain on real sets.
   the lite fingerprint. The CLAP gain announced in v1.6 came from vectors
   that were actually lite, so it does not hold.
 - **Repair** handles prepended ID3 tags bigger than 256 KB (artwork).
+- **Transition plans** — for eight intentions, the Mixer says where to leave,
+  where to enter, which technique and why, checked on the beat grids.
+- **Recorded sets read back** — from the controller's moves and the hot cues,
+  where each track was entered, left and worked.
 
 ### Editions
 - **Full** — everything below.
@@ -452,6 +456,8 @@ where the L1 and L4 signals brought no measurable gain on real sets.
   `build_share_lite.py`).
 
 ### Next up
+- The DJ assistant ([docs/JARVIS_DJ.md](docs/JARVIS_DJ.md)): learn the
+  reasons behind the moves, live listening, then a small window.
 - New interface: a React Mixer inside pywebview, as a trial before
   migrating the other pages.
 - Suggestions that dare to leave the current crate: today the model is much

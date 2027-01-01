@@ -190,6 +190,26 @@ donnent l'état des deux platines sans toucher à Rekordbox.
 5. **Chez les autres** : le son de quelques centaines de sets donne la partie
    jouée et la durée ; il est supprimé après mesure.
 
+### Ce que dit déjà le set du 11/09 (42 passages lus sur 49)
+
+`app/engine/set_story.py` suit l'aiguille : chaque hot cue donne une place exacte,
+puis tempo, sauts et boucles la font avancer. Un seul set : ce sont des pistes.
+
+- **Boucle de 4 temps = sortie.** 19 passages sur 42 finissent boucle active,
+  environ 70 s après sa pose. Le planificateur la propose quand A changerait de
+  partie avant le drop de B (45-47 % des conseils pour Tenir et Monter).
+- **Effets = mélange.** 93 % de ceux que la salle entend tombent quand les deux
+  morceaux jouent.
+- **Sauts = morceau qui part.** 85 % dans sa dernière minute ; la salle en entend
+  environ la moitié. Raison à demander.
+- **Sortie près d'un changement de B** : 11 sorties sur 29 à moins de 8 temps d'une
+  nouvelle partie de B (38 %, contre 22 % au hasard), 8 fois sur 11 un drop.
+  Trop peu de cas pour conclure.
+- **Hot cues de la bibliothèque** (538 morceaux) : pad 1 au début ; pad 7 vers 58 %
+  du morceau, près d'une fois sur deux dans un break. Sens du pad 7 à demander.
+
+« Entendu » vient du volume et du crossfader, pas des EQ ni du filtre.
+
 ## 10. La fenêtre
 
     +-----------------------------------------------+
@@ -224,7 +244,8 @@ tait. Une seule touche pour « pas ça ».
 1. **Planificateur** : moteur fait (`app/engine/planner.py`), testé ; affiché
    dans le Mixer avec les 8 intentions ; reste à le faire juger à l'oreille.
 2. **Intentions** : les huit boutons, reliés à l'énergie et à l'ambiance.
-3. **Tes raisons** : analyser le set du 11/09 et préparer les 5 questions.
+3. **Tes raisons** : set du 11/09 lu (`app/engine/set_story.py`), premières
+   habitudes mesurées ; questions posées, réponses attendues.
 4. **Goût général** : réentraîné chaque fois que la collecte grossit nettement.
 5. **Oreille en direct** : écoute de la sortie du PC et MIDI.
 6. **Fenêtre** : version simple d'abord, React ensuite.

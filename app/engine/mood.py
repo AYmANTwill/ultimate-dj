@@ -21,7 +21,9 @@ Read-only on audio files.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import sqlite3
 import threading
 from pathlib import Path
@@ -29,6 +31,7 @@ from typing import Callable, NamedTuple
 
 import numpy as np
 
+from app.config import DATA_DIR
 from app.engine.mood_reference import MOOD_QUANTILES, SOUND_QUANTILES
 from app.logger import log_info, log_warning
 
@@ -170,6 +173,8 @@ def _mood_directions() -> np.ndarray:
     """(moods, 512): from the low description of each mood to the high one."""
     global _directions
     if _directions is None:
+        _directions = _saved_directions()
+    if _directions is None:
         import torch
         from app.engine.embeddings import _ensure_clap
         model, processor = _ensure_clap()
@@ -181,7 +186,34 @@ def _mood_directions() -> np.ndarray:
                     padding=True))).mean(axis=0)
         _directions = np.stack([read(high) - read(low)
                                 for high, low in _PROMPTS.values()])
+        _save_directions(_directions)
     return _directions
+
+
+def _directions_file() -> Path:
+    """Named after the descriptions: changing one makes a new file."""
+    key = hashlib.sha1(json.dumps(_PROMPTS).encode()).hexdigest()[:12]
+    return DATA_DIR / f"mood_directions_{key}.npy"
+
+
+def _saved_directions() -> np.ndarray | None:
+    """Loading the model only to read ten sentences takes up to 90 s."""
+    try:
+        found = np.load(_directions_file())
+    except (OSError, ValueError):
+        return None
+    return found if found.shape == (len(MOODS), _VECTOR) else None
+
+
+def _save_directions(directions: np.ndarray) -> None:
+    target = _directions_file()
+    draft = target.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        with open(draft, "wb") as f:
+            np.save(f, directions)
+        os.replace(draft, target)
+    except OSError as e:
+        log_warning(f"mood: repères non enregistrés: {e}")
 
 
 def listen(path: str) -> np.ndarray:

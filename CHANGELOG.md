@@ -13,6 +13,8 @@ uses [Semantic Versioning](https://semver.org/).
 - Named track structure (intro, groove, break, build, drop, outro)
 - Beat sync on tempo and beats, bar on bar
 - Discovery through Deezer; daily yt-dlp upgrade from source
+- Transition plans in the Mixer for eight intentions: where, how and why
+- Recorded sets can be read back: where each track was entered and left
 
 ### Changed
 - BPM, key and beat grids come from Rekordbox when it knows the track
@@ -20,6 +22,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Decks load, play and pause without freezing the window
 
 ### Fixed
+- Beat-jump pads were read as 1 to 128 beats forward instead of back/forward
 - Quantised BPM values, missing or wrong Camelot codes, false duplicates
 - Scans can no longer write to audio files
 - Play had to be clicked twice while a track was loading

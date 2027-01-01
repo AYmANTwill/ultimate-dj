@@ -23,10 +23,9 @@ num, val and — if present — ctrl label). Position needs a BPM per deck
 """
 from __future__ import annotations
 
-# Beat-jump pad → number of beats (FLX4 default beat-jump layout: the
-# 8 pads are 1, 2, 4, 8, 16, 32, 64, 128... but the row is user-set;
-# this is the common default, override via jump_beats).
-_DEFAULT_JUMP_BEATS = {1: 1, 2: 2, 3: 4, 4: 8, 5: 16, 6: 32, 7: 64, 8: 128}
+# Beat-jump pads go in pairs, back then forward (Pioneer's FLX4 diagram and
+# Mixxx's mapping agree). SHIFT + pad 7/8 multiplies them by 16; not followed.
+JUMP_BEATS = {1: -1, 2: 1, 3: -2, 4: 2, 5: -4, 6: 4, 7: -8, 8: 8}
 
 
 def _deck_of(label: str) -> int | None:
@@ -37,7 +36,14 @@ def _deck_of(label: str) -> int | None:
     return None
 
 
-def _is_press(ev: dict) -> bool:
+def split_label(ev: dict) -> tuple[str, int | None]:
+    """("volume", 1) for a gesture on deck 1; no deck for the crossfader."""
+    label = ev.get("ctrl") or ""
+    deck = _deck_of(label)
+    return (label[:-3], deck) if deck else (label, None)
+
+
+def is_press(ev: dict) -> bool:
     # note_on with velocity>0 = press; buttons send 127 on press, 0 on
     # release. CC "moves" are continuous, handled separately.
     return ev.get("kind") == "note_on" and ev.get("val", 0) > 0
@@ -48,7 +54,7 @@ def reconstruct(gestures: list[dict], bpm: dict | None = None,
     """Return {timeline, decks}. ``bpm`` maps deck→BPM for position;
     ``jump_beats`` maps beat-jump pad index→beats."""
     bpm = bpm or {}
-    jumps = jump_beats or _DEFAULT_JUMP_BEATS
+    jumps = jump_beats or JUMP_BEATS
 
     timeline: list[dict] = []
     decks = {1: _new_deck(), 2: _new_deck()}
@@ -67,31 +73,31 @@ def reconstruct(gestures: list[dict], bpm: dict | None = None,
         st = decks[d]
         base = label.rsplit(" D", 1)[0]
 
-        if base == "PLAY" and _is_press(ev):
+        if base == "PLAY" and is_press(ev):
             st["playing"] = not st["playing"]
             _tech(timeline, t, d, "pause" if not st["playing"] else "play",
                   st["pos"])
-        elif base == "CUE" and _is_press(ev):
+        elif base == "CUE" and is_press(ev):
             st["pos"] = st.get("cue", 0.0)
             _tech(timeline, t, d, "cue", st["pos"])
-        elif base == "SYNC" and _is_press(ev):
+        elif base == "SYNC" and is_press(ev):
             _tech(timeline, t, d, "sync", st["pos"])
-        elif base.startswith("pad beatjump") and _is_press(ev):
+        elif base.startswith("pad beatjump") and is_press(ev):
             idx = _pad_index(base)
             beats = jumps.get(idx, 4)
             b = bpm.get(d)
             if b:
                 st["pos"] = max(0.0, st["pos"] + beats * 60.0 / b)
-            _tech(timeline, t, d, f"beatjump+{beats}", st["pos"])
+            _tech(timeline, t, d, f"beatjump{beats:+d}", st["pos"])
         elif base.startswith("LOOP") or base == "RELOOP":
-            if _is_press(ev):
+            if is_press(ev):
                 _tech(timeline, t, d, base.lower(), st["pos"])
-        elif base.startswith("LOAD") and _is_press(ev):
+        elif base.startswith("LOAD") and is_press(ev):
             st.update(_new_deck())   # new track loaded → reset
             _tech(timeline, t, d, "load", 0.0)
-        elif base.startswith("pad hotcue") and _is_press(ev):
+        elif base.startswith("pad hotcue") and is_press(ev):
             _tech(timeline, t, d, base, st["pos"])
-        elif base.startswith("FX on") and _is_press(ev):
+        elif base.startswith("FX on") and is_press(ev):
             _tech(timeline, t, d, "fx", st["pos"])
 
     return {"timeline": timeline,

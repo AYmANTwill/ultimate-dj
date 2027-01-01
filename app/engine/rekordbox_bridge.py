@@ -191,6 +191,32 @@ def apply_analysis(conn, rows) -> dict:
     return {"matched": len(updates), "updated": changed}
 
 
+def hot_cues() -> dict[str, dict[int, float]]:
+    """{normalised path: {pad 1-8: seconds}} from Rekordbox. Read-only."""
+    if not is_available():
+        return {}
+    try:
+        from pyrekordbox.db6 import DjmdContent, DjmdCue
+        db = _open_db()
+        try:
+            rows = (db.session.query(DjmdContent.FolderPath, DjmdCue.Kind,
+                                     DjmdCue.InMsec)
+                    .join(DjmdContent, DjmdCue.ContentID == DjmdContent.ID)
+                    .filter(DjmdCue.rb_local_deleted == 0,
+                            DjmdCue.Kind > 0).all())
+        finally:
+            db.close()
+    except Exception as e:
+        log_warning(f"rekordbox_bridge: hot cues illisibles: {e}")
+        return {}
+    cues: dict[str, dict[int, float]] = {}
+    for path, kind, ms in rows:
+        # Rekordbox numbers pads A-C 1-3 and D-H 5-9.
+        pad = kind if kind <= 3 else kind - 1
+        cues.setdefault(_norm_path(path), {})[pad] = ms / 1000
+    return cues
+
+
 def play_history() -> list[dict]:
     """Every Rekordbox session, oldest first:
     [{date, tracks: [{path, title, artist}] in play order}]. Read-only."""

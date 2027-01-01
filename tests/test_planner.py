@@ -68,6 +68,31 @@ def test_the_goal_changes_the_way_in():
     assert planner.plans(a, b, "shock")[0].technique == "coupe franche"
 
 
+def test_the_exit_loop_lasts_until_the_drop():
+    short = _track(140, labels=[("intro", 16), ("drop", 32), ("break", 8),
+                                ("drop", 8), ("groove", 32)])
+    found = planner.plans(short, _track(140), "hold", now=60, limit=9)
+    plan = next(p for p in found if p.technique == planner._HOLD_LOOP)
+    assert plan.enters_on == "intro" and plan.bars == 16
+    assert any("4 BEAT/EXIT" in step for step in plan.steps)
+    for goal in ("rest", "shock", "end"):
+        assert all(p.technique != planner._HOLD_LOOP for p in planner.plans(
+            short, _track(140), goal, now=60, limit=9))
+
+
+def test_no_exit_loop_when_a_lasts_long_enough():
+    steady = _track(140, labels=[("intro", 16), ("groove", 64),
+                                 ("groove", 64)])
+    assert all(p.technique != planner._HOLD_LOOP
+               for p in planner.plans(steady, _track(140), "hold", limit=9))
+
+
+def test_no_exit_loop_without_a_drop_ahead():
+    flat = _track(140, labels=[("intro", 16), ("groove", 64), ("outro", 16)])
+    assert all(p.technique != planner._HOLD_LOOP
+               for p in planner.plans(_track(140), flat, "hold", limit=9))
+
+
 def test_energy_serves_the_goal():
     a = _track(140, energy=6)
     up, down = _track(140, energy=7.5), _track(140, energy=3.5)
@@ -86,7 +111,8 @@ def test_a_tempo_change_explains_the_loop():
 
 def test_two_singers_are_never_layered():
     a, b = _track(140, vocal=90), _track(140, vocal=90)
-    assert all(p.technique not in ("mélange long", "échange de basses")
+    assert all(p.technique not in ("mélange long", "échange de basses",
+                                   planner._HOLD_LOOP)
                for p in planner.plans(a, b, "hold", limit=9))
 
 

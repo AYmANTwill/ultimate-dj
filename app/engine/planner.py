@@ -22,6 +22,12 @@ _PITCH_RANGE = 0.08          # beyond, a stretched track sounds wrong
 _COMFORT = 0.03
 _PHRASE_BARS = 8
 _LEAD_BARS = 4               # time the DJ needs to get ready
+# Twill's own way out: A turns on a four-beat loop until B drops. Seen on 19
+# of the 42 tracks of the set of 2026-09-11; see engine.set_story.
+_HOLD_LOOP = "boucle jusqu'au drop"
+_HOLD_BARS = (8, 64)
+_HOLD_GOALS = ("hold", "lift", "tease")
+_LATER = 0.8                 # a drop that comes later serves a little less
 
 
 class Bridge(NamedTuple):
@@ -103,6 +109,14 @@ class _Track:
         return next((s for s in self.sections
                      if s["start"] <= seconds < s["end"]), None)
 
+    def bars_to_drop(self, section: dict) -> int:
+        """Bars from the start of a section to the next drop, 0 if none."""
+        drop = next((s["start"] for s in self.sections
+                     if s["label"] == "drop" and s["start"] > section["start"]
+                     and self.on_beat(s["start"])), None)
+        return 0 if drop is None else round(
+            (drop - section["start"]) / self.bar_length())
+
     def entries(self) -> list[dict]:
         return [s for s in self.sections if self.on_beat(s["start"])
                 and s["label"] != "outro"]
@@ -134,7 +148,8 @@ _ENTER_ON = {
 
 
 def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
-               bars: int, keys_fit: bool) -> tuple[str, str]:
+               bars: int, keys_fit: bool, to_drop: int = 0
+               ) -> tuple[str, str]:
     """(technique, reason)"""
     if link.loop_a:
         way = "accélérer" if link.ratio > 1 else "ralentir"
@@ -142,6 +157,11 @@ def _technique(goal: str, link: Bridge, leaving: dict | None, enter: dict,
                 f"{link.loop_a} temps de A durent {link.beats_b} temps de B")
     if link.ratio != 1:
         return link.name, "changer d'univers en gardant la pulsation"
+    if (goal in _HOLD_GOALS and leaving
+            and _HOLD_BARS[0] <= to_drop <= _HOLD_BARS[1]
+            and leaving["bars"] < to_drop):
+        return _HOLD_LOOP, ("A changerait avant le drop de B : la boucle le "
+                            "tient en place, puis il disparaît sur le drop")
     if goal == "shock":
         return "coupe franche", "surprendre sur le premier temps d'une phrase"
     out = leaving["label"] if leaving else ""
@@ -171,6 +191,12 @@ def _steps(technique: str, link: Bridge, bars: int,
                      f"{link.beats_b} mesures de B",)),
                   "attendre 4 mesures de B, puis couper le grave de A",
                   "sortir A : le nouveau tempo est installé"]
+    elif technique == _HOLD_LOOP:
+        steps += ["sur A, au début de la phrase : 4 BEAT/EXIT, boucle de "
+                  "4 temps",
+                  "lancer B, grave coupé",
+                  f"{bars} mesures plus tard, le drop de B tombe : sortir A "
+                  "et rendre le grave à B"]
     elif technique == "coupe franche":
         steps.append("couper A et lancer B sur le premier temps")
     elif technique == "écho puis coupe":
@@ -211,14 +237,21 @@ def plans(a: dict, b: dict, goal: str = "hold", now: float = 0.0,
         for enter in right.entries():
             bars = _overlap(enter, left.duration - moment, bar)
             # The section of A heard during the overlap is the one starting.
+            to_drop = right.bars_to_drop(enter)
             technique, reason = _technique(goal, link, starting, enter, bars,
-                                           fit)
-            if technique in ("mélange long", "échange de basses") \
+                                           fit, to_drop)
+            lands_on = enter["label"]
+            if technique == _HOLD_LOOP:
+                bars, lands_on = to_drop, "drop"
+            if technique in ("mélange long", "échange de basses",
+                             _HOLD_LOOP) \
                     and left.vocal >= 75 and right.vocal >= 75:
                 continue                         # two singers at once
             wanted = _ENTER_ON[goal]
-            place = (1 - wanted.index(enter["label"]) / len(wanted)
-                     if enter["label"] in wanted else 0.0)
+            place = max(worth * (1 - wanted.index(label) / len(wanted))
+                        if label in wanted else 0.0
+                        for label, worth in ((enter["label"], 1.0),
+                                             (lands_on, _LATER)))
             wait = (moment - now) / bar
             soon = max(0.0, 1 - max(0.0, wait - 32) / 96)
             comfort = 1 - max(0.0, abs(link.stretch) - _COMFORT) / 0.05

@@ -43,7 +43,7 @@ de dossier, le même moteur fait 15,7 %, encore devant l'ancien score.
 le dossier ou l'ambiance · deux decks ·
 ruban de structure et forme d'onde colorée · Play / Pause immédiat · cues
 enregistrées, numérotées, touches 1 à 8 · Sync tempo + temps · volume par deck et
-crossfader · bouton « Passer sur A » pour enchaîner sans couper le son · votes F / D / X · espace et Début.
+crossfader · plan de transition selon 8 intentions (sortie, entrée, technique, raison, gestes) · bouton « Passer sur A » pour enchaîner sans couper le son · votes F / D / X · espace et Début.
 
 **Live** (Record y est intégré) : morceau joué détecté · suggestions avec raison ·
 déroulé du set · message clair quand un dossier manque à la bibliothèque · bouton
