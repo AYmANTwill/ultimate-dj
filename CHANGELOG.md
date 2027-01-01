@@ -27,7 +27,13 @@ uses [Semantic Versioning](https://semver.org/).
 - Python 3.11 or 3.12 is required
 - Decks load, play and pause without freezing the window
 
+### Documentation
+- A guide for complete beginners in nine short chapters, with diagrams and real
+  screenshots, and a glossary (docs/learn)
+- New front page and user manual; finished plans moved to docs/archive
+
 ### Fixed
+- Sync Library stopped in silence at the fifth new track
 - Beat-jump pads were read as 1 to 128 beats forward instead of back/forward
 - Quantised BPM values, missing or wrong Camelot codes, false duplicates
 - Scans can no longer write to audio files

@@ -1,4 +1,5 @@
 # ruff: noqa: F401
+"""Settings: appearance, folders, accounts, tag writing, detected tools."""
 from __future__ import annotations
 
 import customtkinter as ctk

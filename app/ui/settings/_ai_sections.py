@@ -1,4 +1,5 @@
 # ruff: noqa: F401
+"""Settings: the sections of the earlier AI engines (what is shown)."""
 from __future__ import annotations
 
 import customtkinter as ctk

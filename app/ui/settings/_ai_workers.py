@@ -1,4 +1,5 @@
 # ruff: noqa: F401
+"""Settings: the long AI jobs started from those sections, off the window."""
 from __future__ import annotations
 
 import customtkinter as ctk

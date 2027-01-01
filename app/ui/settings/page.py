@@ -1,4 +1,5 @@
 # ruff: noqa: F401
+"""The Settings page: assembles the sections and saves the choices."""
 from __future__ import annotations
 
 import customtkinter as ctk

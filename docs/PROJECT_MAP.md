@@ -1,5 +1,8 @@
 # Ultimate DJ — Carte vivante du projet
 
+> Notes de travail. Pour découvrir le projet : [le guide](learn/1-what-a-dj-does.md).
+> Les sections 1 à 6 datent de juillet 2026 ; l'état à jour est dans le journal (section 7).
+
 > **Document évolutif.** C'est LA vue d'ensemble : chaque sous-système, chaque
 > item, la base de données, le pipeline IA, et leurs relations profondes.
 >
@@ -338,6 +341,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Revue complète du dépôt | Guide pour débutants en 9 chapitres (`docs/learn/`), README et GUIDE réécrits, captures et schémas (`tools/make_figures.py`), anciens plans dans `docs/archive/`, scripts dans `tools/`. **Bug grave corrigé** : Sync Library s'arrêtait sans message au 5e nouveau morceau. Le contrôle du code bloque désormais les erreurs de ce type. |
 | 2027-01-01 | Contrôleur relié à la petite fenêtre | `engine/follower.py` suit l'aiguille depuis les gestes, pendant un enregistrement ou seul ; un seul programme tient le contrôleur à la fois. La fenêtre affiche la place et « dans N mesures », ou revient aux trois sorties possibles en cas de doute. Vérifié en rejouant le set du 11/09, pas encore avec le FLX4. |
 | 2027-01-01 | Combien faut-il d'exemples ? | 1 500 enchaînements suffisent pour la logique du goût (65,1 % contre 65,2 % avec 26 600), identique d'un style à l'autre. Mesure des extraits à ne plus relancer. Index des paroles écrit (`engine/lyrics.py`), calcul à lancer avec l'accord de Twill. |
 | 2027-01-01 | Place dans le morceau | `set_story.now()` suit les deux decks en direct depuis les gestes (16 ms). Doute découvert sur les longues boucles : la place devient incertaine après 30 s de boucle. L'estimation sans contrôleur était fausse de 50 à 70 s : retirée, la petite fenêtre donne plusieurs sorties. |

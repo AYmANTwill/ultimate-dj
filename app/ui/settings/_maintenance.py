@@ -1,4 +1,5 @@
 # ruff: noqa: F401
+"""Settings: audio file repair, log, about."""
 from __future__ import annotations
 
 import customtkinter as ctk
@@ -114,11 +115,12 @@ class MaintenanceMixin:
         ).pack(side="left", padx=6)
 
         # ── About ────────────────────────────────────────────
+        from app.version import __version__
         self._section(scroll, "About")
         about = ctk.CTkFrame(scroll, fg_color=COLORS["bg_card"], corner_radius=8)
         about.pack(fill="x", pady=3)
         ctk.CTkLabel(about,
-                     text="Ultimate DJ  ·  v1.3",
+                     text=f"Ultimate DJ  ·  v{__version__}",
                      font=ctk.CTkFont(size=14, weight="bold"),
                      text_color=COLORS["accent"]
                      ).pack(anchor="w", padx=12, pady=(10, 0))

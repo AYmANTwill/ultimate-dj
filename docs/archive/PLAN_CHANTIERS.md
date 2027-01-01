@@ -1,7 +1,7 @@
 # Plan de remédiation — les 4 chantiers actifs
 
 > Créé le 2026-07-02, ancré dans le code réel (fichiers + lignes vérifiés).
-> Compagnon de [PROJECT_MAP.md](PROJECT_MAP.md) §6 — quand une étape est
+> Compagnon de [PROJECT_MAP.md](../PROJECT_MAP.md) §6 — quand une étape est
 > livrée, cocher ici ET mettre à jour l'état dans la map + son journal.
 >
 > Chantiers couverts : **A1** (repair v2 WAV), **C3** (delta L4 dans le

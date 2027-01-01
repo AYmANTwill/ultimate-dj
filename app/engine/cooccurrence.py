@@ -29,9 +29,9 @@ If A is at position i and B at position j in a set, we add::
 
     1.0 / (1 + abs(j - i))
 
-so adjacent tracks (|j-i|=1) get the full 1.0, tracks 2 apart get
-0.5, 4 apart get 0.2, etc. Capped at ``MAX_DISTANCE`` so a 2-hour set
-doesn't pull together its bookend tracks.
+so adjacent tracks (|j-i|=1) add 0.5, tracks 2 apart 0.33, 4 apart 0.2,
+etc. Capped at ``MAX_DISTANCE`` so a 2-hour set doesn't pull together its
+bookend tracks.
 
 Public API
 ----------

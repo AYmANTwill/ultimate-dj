@@ -1,441 +1,239 @@
-# Ultimate DJ — Guide utilisateur
+# Guide d'utilisation
 
-App Python/CustomTkinter pour préparer ses sets DJ : analyse BPM/key/energy,
-téléchargement YouTube/SoundCloud/Spotify, library manager, harmonic mixer,
-setlist auto-build, export Rekordbox/Serato/m3u8.
-
----
-
-## Sommaire
+Comment se servir de l'application, page par page. Pour comprendre l'idée derrière et les
+mots du métier (en anglais), commence par
+[le guide pour débutants](docs/learn/1-what-a-dj-does.md).
 
 - [Premier lancement](#premier-lancement)
-- [Page **Home**](#page-home) — tableau de bord
-- [Page **Download**](#page-download) — télécharger des tracks
-- [Page **Library**](#page-library) — gérer la bibliothèque
-- [Page **Mixer**](#page-mixer) — transitions + crossfade dual-deck
-- [Page **Setlist**](#page-setlist) — auto-build + éditeur
-- [Page **Discover**](#page-discover) — playlists Spotify recommandées
-- [Page **Settings**](#page-settings) — config + outil de réparation
-- [Modal **Track Editor**](#modal-track-editor) — métadonnées DJ
-- [Workflows complets](#workflows-complets)
+- [Home](#home) · [Library](#library) · [Mixer](#mixer) · [Live](#live) ·
+  [La petite fenêtre](#la-petite-fenêtre) · [Setlist](#setlist) · [Discover](#discover) ·
+  [Download](#download) · [Settings](#settings)
+- [Fiche d'un morceau](#fiche-dun-morceau)
+- [Enregistrer un set commenté](#enregistrer-un-set-commenté)
 - [Raccourcis](#raccourcis)
-- [Dépannage](#dépannage)
-
----
+- [En cas de problème](#en-cas-de-problème)
 
 ## Premier lancement
 
-À la première ouverture, l'app vérifie ses dépendances Python (customtkinter,
-yt-dlp, librosa, pygame, pywebview, mutagen…) et les installe via `pip` si
-besoin. Idem pour FFmpeg et Node.js via `winget`. Splash screen pendant ~30s
-le premier coup, instantané ensuite.
-
-**Avant tout** : va dans **Settings** et configure :
-1. **Music library folder** — où sont tes morceaux
-2. **Download folder** — où sortir les téléchargements
-3. **Spotify Client ID / Secret** — gratuit sur `developer.spotify.com`
-   (nécessaire pour Discover et le download de playlists Spotify)
-
----
-
-## Page **Home**
-
-**Tableau de bord** affichant :
-- 4 cartes stats : nb tracks total · non notés · doublons · dossier musique
-- Boutons **Actions rapides** (raccourcis vers Library/Analyze/Discover/Setlist)
-- Liste des **derniers imports** (10 plus récents avec rating + BPM + Camelot)
-
-Les chiffres se rafraîchissent à chaque retour sur Home.
-
----
-
-## Page **Download**
-
-**Téléchargement YouTube / SoundCloud / Spotify / 1001Tracklists**
-
-### URL field
-- Colle un lien
-- **MP3 320 kbps** (verrouillé — standard DJ)
-- Choix de format : MP3, WAV, MP3 fallback WAV, WAV fallback MP3
-
-### Browser intégré (sous le champ URL)
-- 4 boutons rapides : **SoundCloud · Spotify · YouTube · 1001Tracklists**
-- Embed Edge WebView2 — sessions persistantes (logins gardés)
-- Tape une URL ou navigue, puis **« ↑ Coller dans URL »** envoie le lien
-  dans le champ URL principal
-- **Fermer** vide la fenêtre
-- **Effacer session** (Settings) supprime les cookies (te déconnecte de tous
-  les services)
-
-### Dossier de destination
-- Path label cliquable — affiche le dossier courant
-- **Parcourir** : ouvre le sélecteur Windows
-- **Nouveau** : crée un sous-dossier inline
-
-### Pendant un download
-- Barre de progression
-- Status temps réel (throttlé à 80ms pour pas saturer l'UI)
-- **Pause / Stop** disponibles pendant que ça tourne
-- Pour Spotify : affiche la track-list avec icônes de status par track
-  (⬇ en cours · ✓ ok · ✗ échec)
-- **« ← Browser »** revient au navigateur intégré (la session reste vivante)
-
----
-
-## Page **Library**
-
-**Browser de tous les morceaux analysés.**
-
-### Header
-- Compteur de tracks
-- **Doublons** (switch) — filtre les tracks ayant un doublon (même titre
-  normalisé + BPM + Camelot)
-- **Non notés** (switch) — filtre les tracks sans rating
-- **Sync Library** — scan le dossier musique, retire les orphelins,
-  analyse les nouveaux fichiers
-- **Export…** — exporte la sélection (ou toute la lib visible si rien
-  n'est sélectionné) au format M3U8 / Rekordbox XML / Serato `.crate`
-- **Refresh** — recharge depuis la DB
-
-### Search bar
-- **Search title** — recherche par titre (substring)
-- **Key** — filtre Camelot ou nom (ex: `8A`, `C minor`)
-- **BPM** min — max
-- **Genre** — substring sur le champ genre
-- **Min ★** — rating minimum (any / 1+ / 2+ / 3+ / 4+ / 5)
-
-### Tableau (8 colonnes)
-- Title · BPM · Key · Camelot · Energy · Rating (★) · Genre · Duration
-- 🔒 sur le BPM = override manuel verrouillé
-- **Clic en-tête** = trier par cette colonne
-- **Double-clic** = ouvre le **Track Editor** (rating, BPM override, etc.)
-- **Multi-sélection** : Ctrl+clic ou Shift+clic
-- **Clic-droit** = menu contextuel (voir ci-dessous)
-
-### Menu clic-droit (bulk actions)
-Avec 1 ou plusieurs lignes sélectionnées :
-- **Modifier** (1 row) — ouvre le Track Editor
-- **Rating ★ / ★★ / … / clear** — applique le rating à tout le batch
-- **Définir le genre…** — prompt qui pré-remplit si le genre est
-  identique sur toutes les tracks
-- **Exporter la sélection…** — ouvre le dialog d'export
-- **Retirer de la bibliothèque (DB seule)** — supprime de la DB, garde
-  les fichiers (Sync Library les ré-ajoutera)
-- **Supprimer fichier(s) ET DB** — IRRÉVERSIBLE, double confirmation
-
----
-
-### Vue « Analyser »
-
-Le sélecteur **Morceaux / Analyser**, en haut de la page, ouvre l'analyse d'un
-fichier ou d'un dossier entier. **Sync Library** analyse déjà les nouveaux
-morceaux : cette vue sert à en traiter un en particulier.
-
-- **Analyze File** / **Scan Folder** — un fichier, ou un dossier et ses
-  sous-dossiers (mp3/wav/flac/ogg/m4a)
-- **Pause / Resume** et **Stop** — l'analyse continue si tu changes de vue
-- BPM, clé et grille viennent de Rekordbox quand il connaît le morceau ; sinon
-  l'app les calcule. Elle décrit aussi la structure (intro, break, drops…)
-- **Tes fichiers audio ne sont jamais modifiés** : tout va dans la bibliothèque
-- Un BPM verrouillé dans le Track Editor n'est jamais écrasé
-
----
-
-## Page **Mixer**
-
-**Trouve les transitions harmoniques + preview crossfade en temps réel.**
-
-### Layout 2 colonnes
-- **Gauche** — ta library avec filtre rapide. Sélection → charge sur Deck A
-  + calcule les transitions
-- **Droite** — top 20 transitions triées par score (50% key + 40% BPM +
-  10% energy). Sélection → charge sur Deck B
-
-### Dual-deck en bas
-- **Deck A · current** + **Deck B · next** (DeckWidget chacun, voir
-  ci-dessous)
-- **Crossfader A↔B** — slider equal-power (cosinus/sinus) pour garder
-  le loudness perçu constant pendant la transition
-- Quitter la page coupe les 2 decks (pas d'audio orphelin)
-
-### DeckWidget (chaque deck)
-- **Waveform** — peaks downsamplés via librosa, cache `.npy` pour
-  réouverture instantanée
-- Click sur la waveform = seek
-- **Time** — courant / durée totale
-- **▶/⏸ ⏹** — play/pause/stop
-- **Vol** — slider de volume
-- **+ cue** — ajoute un cue point au position actuelle (label auto :
-  INTRO/BUILD/DROP/BREAK/OUTRO selon ratio)
-- **Cue chips** — clic = jump, clic ✗ = supprime
-- Cues auto-sauvés en DB
-
----
-
-## Page **Setlist**
-
-**Auto-build + éditeur manuel.**
-
-### Génération
-- **Start track** — dropdown des tracks de la lib (capé à 1000)
-- **Length** — 2 à 50
-- **Generate Setlist** — algorithme greedy : à chaque slot, choisit la
-  track non-utilisée qui maximise le score de transition
-
-### Édition
-- **↑ / ↓** — déplace la track sélectionnée
-- **Lock / Unlock** — fige une track sur sa position
-- **Double-clic ligne** — toggle lock
-- **🔒** colonne — affiche le statut de lock
-- **Score** colonne — score de transition vers cette track depuis la
-  précédente (recalculé après chaque mouvement)
-
-### Regenerate (keep locked)
-Régénère uniquement les slots **non-verrouillés**, en gardant les locks
-en place. Utile pour fixer des « peak moments » et laisser l'algo
-compléter le reste.
-
-### Save / Load
-- **Save…** — nomme et sauvegarde le setlist (DB)
-- **Load…** — popup avec tous les setlists sauvegardés :
-  - **Charger** — recharge dans la page (refresh les méta des tracks
-    depuis la DB en passant)
-  - **✗** — supprime ce setlist
-- Les tracks supprimées de la lib sont silencieusement écartées au load
-
-### Export
-- M3U8 (universel) · Rekordbox XML · Serato `.crate`
-
----
-
-## Page **Discover**
-
-**Playlist Akinator-style basée sur Spotify recos.**
-
-1. Décris ton style en quelques mots
-2. Tape pour chercher des seed songs (auto-complete Spotify, max 5)
-3. Choisis le nombre de tracks (5-50)
-4. **Generate Playlist** — appelle Spotify recommendations API
-5. **Garder mes likes** (checkbox) — au prochain Generate, les tracks
-   que tu as aimées sont gardées et seules les autres sont remplacées
-
-### Pendant la review
-- ✓ vert = j'aime (apprend ton goût pour les futurs Generates)
-- ✗ rouge = je n'aime pas (apprend les anti-patterns)
-- Le **profil de goût** apparaît en haut : top artistes / BPM range / keys
-
-### Après une playlist générée
-Tu peux la copier vers Download via ↓ Add to Download (envoie une
-recherche YouTube par track).
-
----
-
-## Page **Settings**
-
-### Paths
-- **Music library folder** — racine de ta bibliothèque
-- **Download folder** — où mettre les nouveaux téléchargements
-- **FFmpeg path** — auto-détecté, override possible
-
-### Spotify API
-- **Client ID / Client Secret** — credentials gratuits depuis
-  developer.spotify.com
-
-### Audio
-- **MP3 quality** — verrouillé à **320 kbps** (standard DJ — pas de 128/192/256)
-
-### Theme
-- **Cyan Night** (par défaut, dark)
-- **Mono** (dark gris pur, pour les écrans à fort contraste)
-- Les autres themes ont été retirés (pas adaptés au booth DJ)
-
-### 🔧 Réparation des fichiers audio (CRITIQUE)
-Une ancienne version de `write_tags()` corrompait les WAV/FLAC/M4A en
-préfixant les octets ID3 avant le magic du conteneur. Rekordbox 7,
-Engine DJ et autres parsers stricts refusent ces fichiers.
-
-- **Diagnostiquer** — scan dry-run, compte les fichiers cassés sans rien modifier
-- **Réparer** — strip les octets parasites, écrit dans `data/repair_history.json`
-- **Voir l'historique** — popup avec date/octets stripés/chemin de toutes
-  les réparations passées
-- **Nettoyer .bak** — supprime tous les `*.bak` legacy (économie disque)
-
-⚠️ Pas de backup `.bak` créé pendant la réparation (trop d'espace disque).
-La sécurité vient du fait que la fonction `inspect()` REFUSE de toucher
-un fichier dont le magic RIFF/fLaC/ftyp n'est pas trouvable (il n'est
-donc pas vraiment un WAV/FLAC/M4A).
-
-### System
-Affiche les chemins détectés de FFmpeg et Node.js (verts si OK, rouges
-sinon).
-
-### About
-Numéro de version + résumé des features.
-
----
-
-## Modal **Track Editor**
-
-Ouvert via double-clic ou clic-droit → Modifier dans Library.
-
-### Layout
-- **Header** : titre + nom de fichier
-- **DeckWidget** intégré : waveform + transport + cues (édite directement
-  les cue points)
-
-### Colonne gauche
-- **Rating** — 5 étoiles cliquables, **clear** pour 0
-- **Genre** — Entry libre (substring filter dans Library)
-- **Tags** — Entry comma-separated
-
-### Colonne droite
-- **BPM**
-  - Entry directe (édite la valeur)
-  - **÷2** / **×2** — boutons rapides pour fix half/double-time
-  - **Verrouiller le BPM** (checkbox) — empêche les futures analyses
-    d'écraser la valeur
-- **Tap-tempo**
-  - Bouton **TAP** — appuie au rythme (4+ taps)
-  - Calcule la moyenne des intervalles, clamp dans [60, 200] BPM,
-    auto-verrouille le BPM
-  - **reset** efface les taps
-- **Key** — affiche la key détectée + Camelot + **% de confiance**
-  (vert ≥75% · jaune 50-74% · rouge <50%)
-
-### Save
-- Écrit en DB
-- Re-écrit les tags ID3/WAVE/FLAC/MP4 dans le fichier (via le bon
-  wrapper mutagen — pas de corruption)
-- Ferme la fenêtre + déclenche un refresh de Library
-
----
-
-## Workflows complets
-
-### A. Premier rip d'un dossier
-```
-Settings  → set Music folder + Download folder
-Library   → Sync Library  (scan + analyse les nouveaux)
-Analyze   → optionnel pour ré-analyser des problèmes
-Library   → trier par rating ou genre, taguer
+Il faut Windows 10 ou 11 et Python 3.11 ou 3.12.
+
+```bash
+python -m pip install -r requirements.txt
+python run.py
 ```
 
-### B. Préparer un set techno 130 BPM
-```
-Library   → Search + Min★=3+ + BPM 128-134 + Genre=techno
-            → multi-sélect des candidats → Export… → Rekordbox XML
-Setlist   → Generate avec une track de départ + length=15
-            → ↑↓ pour réordonner → Lock le peak → Regenerate
-            → Save…  ("Friday techno 130")
-            → Export → m3u8 pour préserver
-```
+L'application installe seule ce qui manque (FFmpeg, Node.js). Ensuite :
 
-### C. Télécharger une playlist Spotify
-```
-Settings  → vérifier Spotify creds
-Download  → coller l'URL Spotify  ou  Browser intégré → Spotify →
-            naviguer → ↑ Coller dans URL
-          → Format MP3, Télécharger
-          → la track-list apparaît + status par track
-          → ← Browser pour revenir naviguer pendant que ça download
-Library   → Refresh pour voir les nouveaux dans la lib
-```
+1. **Settings > Paths** : choisis ton dossier de musique.
+2. **Library > Sync Library** : elle écoute tes morceaux. La première fois, compte quelques
+   secondes par morceau.
+3. **Mixer** : choisis un morceau et regarde les suggestions.
 
-### D. Réparer des WAV cassés par un ancien scan
-```
-Settings  → Réparation des fichiers audio
-          → Diagnostiquer  (compte les fichiers à réparer)
-          → Réparer        (strip les octets ID3 parasites)
-          → ouvrir Rekordbox 7 pour vérifier qu'un fichier réparé
-            s'ouvre maintenant
-Settings  → Voir l'historique  pour audit trail
-Settings  → Nettoyer .bak     pour libérer l'espace des anciens backups
-```
+Si Rekordbox 6 ou 7 est sur le même PC, ses BPM, ses clés, ses grilles et ton historique
+sont utilisés. **Rien n'est jamais écrit dans Rekordbox.**
 
-### E. Mixer & preview une transition
-```
-Mixer     → clic sur une track de la lib (gauche) → load Deck A
-          → clic sur une transition (droite) → load Deck B
-          → ▶ Deck A pour entendre la track courante
-          → bouger le crossfader vers B pendant que A joue
-          → ▶ Deck B au moment du switch
-```
+> **Tes fichiers audio ne sont pas modifiés par l'analyse.** Tout va dans la bibliothèque de
+> l'application.
 
-### F. BPM mal détecté
-```
-Library   → double-clic la track  →  Track Editor s'ouvre
-          → écouter dans le Deck du popup pour vérifier
-          → si librosa donne 87 et c'est de la jungle :
-            cliquer ×2 (passe à 174)
-          → cocher « Verrouiller le BPM »
-          → Save  (re-écrit le tag ID3 + bloque les futures analyses)
-```
+## Home
 
----
+![Page Home](docs/images/app-home.png)
+
+Nombre de morceaux, morceaux sans note, doublons, dossier de musique, raccourcis et derniers
+ajouts.
+
+## Library
+
+![Page Library](docs/images/app-library.png)
+
+### Le tableau
+
+| Colonne | Sens |
+|---|---|
+| BPM | Vitesse. Un cadenas indique que tu l'as verrouillée |
+| Key, Cam | Clé, et son code Camelot |
+| E | Énergie, de 0 à 10 |
+| Rating, Genre | Ta note, ton genre |
+| kbps | Qualité du fichier. ⚠ : la qualité réelle semble plus basse qu'annoncée |
+| Dur | Durée |
+
+Clic sur un titre de colonne pour trier, double-clic pour ouvrir la
+[fiche](#fiche-dun-morceau), Ctrl ou Maj + clic pour en choisir plusieurs.
+
+### En haut
+
+- **Morceaux / Analyser** : la vue *Analyser* traite un fichier ou un dossier précis.
+- **Sync Library** : ajoute les nouveaux fichiers et oublie ceux qui ont disparu.
+- **Doublons**, **Non notés** : filtres. **Résoudre…** aide à choisir quel double garder.
+- **Export…** : Rekordbox XML, Serato ou M3U8.
+- Recherche par titre, clé (`8A` ou `C minor`), BPM, genre, note.
+
+### Clic droit
+
+Modifier, noter, définir le genre, exporter, réanalyser, retirer de la bibliothèque, ou
+supprimer.
+
+Un morceau retiré reste 30 jours dans la corbeille de l'application. **Supprimer fichier(s) ET
+DB** efface aussi le fichier du disque : une confirmation est demandée.
+
+## Mixer
+
+![Page Mixer](docs/images/app-mixer.png)
+
+1. Choisis un morceau à gauche : il se charge sur le **Deck A**.
+2. À droite, **Best Transitions** propose la suite, avec la raison dans *Pourquoi*.
+3. Clique une ligne : elle se charge sur le **Deck B**.
+
+### Choisir ce qui compte
+
+Les boutons **Historique, Tempo, Clé, Dossier, Ambiance** allument ou éteignent chaque
+critère. *Ambiance* est surtout utile quand *Dossier* est éteint.
+
+### Dire ce que tu veux
+
+Le menu sous les decks change les morceaux proposés **et** la façon de les amener : Tenir,
+Monter, Reposer, Préparer un coup, Choquer, Changer de style, Changer de tempo, Finir.
+
+Le texte à côté donne le plan : quand sortir, où entrer, la technique, la raison, puis les
+gestes dans l'ordre. Si rien ne tombe juste, il le dit.
+
+### Écouter
+
+- Le ruban de couleur montre les parties : intro, groove, break, montée (M), drop, outro.
+- Clic sur la forme d'onde pour s'y rendre. **+ cue** pose un repère, gardé d'une fois sur
+  l'autre.
+- **SYNC** met les deux morceaux à la même vitesse, temps sur temps.
+- Le curseur du bas passe de A à B.
+- **← Passer sur A** : le morceau du deck B devient le morceau en cours, sans couper le son.
+
+### Voter
+
+**F** (👍) ou **D** (👎) sur une suggestion, **X** pour annuler. Un 👎 fait descendre ce
+morceau après celui-ci.
+
+## Live
+
+![Page Live](docs/images/app-live.png)
+
+1. Ouvre Rekordbox et joue.
+2. **Démarrer la session** : la page affiche le morceau en cours, la suite possible et le set.
+
+Rekordbox annonce un morceau **environ une minute** après son lancement.
+
+**Enregistrer le set** garde les morceaux, tous les gestes du contrôleur (essayé avec un
+DDJ-FLX4) et ta voix si tu actives **Ma voix**. À la fin, choisis le nom et le dossier, puis
+réponds aux quelques questions.
+
+## La petite fenêtre
+
+![La petite fenêtre](docs/images/app-small-window.png)
+
+Dans Live, clique **Petite fenêtre**. Elle reste au-dessus de Rekordbox : morceau en cours, 8
+intentions, 3 propositions avec où sortir, où entrer et pourquoi.
+
+- **Sans contrôleur**, elle donne plusieurs moments de sortie : prends celui qui est encore
+  devant toi.
+- **Avec le contrôleur branché**, elle compte les mesures, quand elle est sûre de ta place
+  dans le morceau.
+
+## Setlist
+
+![Page Setlist](docs/images/app-setlist.png)
+
+Choisis un premier morceau et une longueur, puis **Generate Setlist**. Déplace avec les
+flèches, **Lock** pour fixer un morceau, **Regenerate** pour refaire le reste. *Save*, *Load*,
+*Export*.
+
+## Discover
+
+![Page Discover](docs/images/app-discover.png)
+
+Décris un style ou ajoute des morceaux que tu aimes, puis **Generate Playlist**. Les titres
+que tu possèdes déjà sont écartés. Tes ✓ et ✗ affinent la suite.
+
+L'import depuis 1001tracklists ne marche plus : le site demande désormais une vérification
+humaine.
+
+## Download
+
+![Page Download](docs/images/app-download.png)
+
+- **Chercher** par titre ou artiste, même mal écrit, cocher, télécharger.
+- **Coller un lien** YouTube, SoundCloud, Spotify ou Deezer. Pour une playlist, tu choisis
+  les morceaux avant.
+- Si le dossier existe déjà, seuls les nouveaux titres sont pris.
+
+L'application vérifie la durée et la version, et ne prend rien plutôt que de prendre un
+mauvais fichier. Ne télécharge que ce que tu as le droit d'utiliser.
+
+Les playlists Spotify demandent un identifiant gratuit :
+[developer.spotify.com](https://developer.spotify.com/), à coller dans **Settings**.
+
+## Settings
+
+| Section | Pour quoi faire |
+|---|---|
+| Appearance, Paths | Thème, dossiers de musique et de téléchargement |
+| Spotify API, setlist.fm API | Identifiants, gardés dans le coffre de Windows |
+| Interop avec Rekordbox / Serato / Engine | Autoriser l'écriture du BPM dans tes fichiers. **Éteint par défaut** |
+| AI · … | Calculs des anciens moteurs, utiles surtout sans historique Rekordbox |
+| Réparation des fichiers audio | **Diagnostiquer** compte sans rien changer ; **Réparer** corrige les fichiers que Rekordbox refuse |
+| Journal | Messages et erreurs, pour comprendre un problème |
+
+## Fiche d'un morceau
+
+Double-clic dans Library.
+
+- **Note, genre, tags.**
+- **BPM** : corrige, divise ou multiplie par 2, ou tape le rythme avec **TAP**. *Verrouiller*
+  empêche les prochaines analyses de le changer.
+- **Repères** sur la forme d'onde.
+
+Enregistrer écrit dans la bibliothèque. Le fichier audio n'est touché que si tu l'as autorisé
+dans Settings.
+
+## Enregistrer un set commenté
+
+C'est ce qui apprendra à l'application **pourquoi** tu fais un geste. Le détail est dans
+[PROTOCOLE_SETS.md](docs/PROTOCOLE_SETS.md).
+
+1. Connecte tes écouteurs avec micro, **puis** ouvre l'application.
+2. Live : active **Ma voix** et choisis le micro.
+3. **Enregistrer le set**, et joue. Trois mots suffisent : « Je monte. Boucle. Son drop
+   arrive. »
+4. Arrête, sauve, réponds aux questions.
+5. Ferme Rekordbox : tes phrases s'écrivent dans un fichier à côté du set.
+
+La voix reste sur ton PC. La transcription demande un modèle à préparer une fois
+(`data/models/whisper-turbo-int8`) ; sans lui, le son est simplement gardé.
 
 ## Raccourcis
 
-- **Enter** dans la barre de recherche Library = lance la recherche
-- **Double-clic** sur une track = ouvre Track Editor
-- **Clic-droit** sur une (ou plusieurs) track(s) = menu bulk
-- **Clic** sur un en-tête de colonne = sort
-- **Ctrl+clic / Shift+clic** = multi-sélection
-- **Clic** sur la waveform du Deck = seek
+| Touche | Où | Effet |
+|---|---|---|
+| Ctrl + 1 à 9 | Partout | Aller à une page |
+| Ctrl + , | Partout | Settings |
+| F, D, X | Mixer | 👍, 👎, annuler |
+| 1 à 8 | Deck, après un clic dessus | Aller à un repère |
+| Espace, Début | Deck | Lecture ou pause, retour au début |
+| Entrée | Recherche | Lancer la recherche |
 
----
+## En cas de problème
 
-## Dépannage
+**Une suggestion n'a pas de raison affichée.** L'historique Rekordbox est trop court : un score
+plus simple est utilisé.
 
-### « Spotify error » dans Discover ou Download
-→ Settings · vérifie Client ID / Client Secret. Pour les playlists
-éditoriales (`37i9dQZF1…`), fais d'abord « Save to your library »
-dans Spotify et utilise le nouveau lien.
+**Live ne trouve pas mon morceau.** Son dossier n'est pas dans la bibliothèque : ajoute-le dans
+Settings > Paths, puis lance Sync Library.
 
-### « FFmpeg not found »
-→ Settings · clic sur le path FFmpeg, browse vers `ffmpeg.exe` ; ou
-relance l'app, le splash le ré-installe via winget.
+**Un BPM est faux.** Double-clic sur le morceau, ÷2 ou ×2, puis *Verrouiller*.
 
-### Rekordbox refuse mes WAV
-→ Settings · Réparation · Diagnostiquer · Réparer (voir workflow D).
+**SYNC sonne décalé.** La grille vient de Rekordbox : vérifie-la d'abord là-bas.
 
-### L'app freeze pendant l'analyse
-→ Vérifie que l'analyse tourne bien en thread (pas dans le mainloop).
-Si ça gèle 5+ secondes pendant un scan, c'est probablement librosa qui
-charge un fichier énorme. Pause + Stop sont disponibles.
+**Rekordbox refuse un fichier.** Settings > Réparation : *Diagnostiquer*, puis *Réparer*.
 
-### Plus de son après quitter Mixer
-→ Normal. `on_hide` coupe les 2 decks pour pas laisser d'audio orphelin.
+**« Spotify error ».** Vérifie tes identifiants dans Settings. Les playlists créées par Spotify
+doivent d'abord être ajoutées à ta bibliothèque Spotify.
 
-### Le browser intégré ne charge rien
-→ Vérifie que pywebview est installé (Settings · System ne le montre
-pas, mais le splash de démarrage l'installe). Si vraiment KO, lance
-manuellement `pip install pywebview` dans le venv.
-
-### Les cookies du browser disparaissent
-→ Settings → Effacer session (ou tu as fait Réparer/Effacer manuellement
-dans `data/browser_profile/`).
-
-### Corruption détectée par Diagnostiquer mais 0 fichiers réparés
-→ Le magic RIFF/fLaC/ftyp est introuvable dans les premiers 256 KB.
-C'est sécuritaire — l'app refuse de toucher un fichier dont la signature
-n'est pas reconnue. Le fichier est probablement irrécupérable, ouvre-le
-dans un éditeur hex pour confirmer.
-
----
-
-## Architecture en bref
-
-- **UI** : CustomTkinter (Tk + thème custom) + `ttk.Treeview` pour les
-  listes tabulaires (FastList wrapper)
-- **DB** : SQLite WAL, connexion thread-locale, autoriser
-  readers + writers concurrents
-- **Audio** : pygame.mixer 2 canaux pour playback dual-deck +
-  librosa pour analyse + waveform
-- **Browser** : pywebview (Edge WebView2) reparenté via Win32 SetParent
-  dans une CTkFrame, sessions persistantes via `WEBVIEW2_USER_DATA_FOLDER`
-- **Threading** : tâches lourdes en threads daemon, UI updates throttlées
-  à 80ms par `UiThrottle` pour pas saturer le mainloop
-
----
-
-*Ultimate DJ — DJ library manager + analyzer + downloader. Édition v1.2.*
+**Autre chose.** Settings > Journal, puis ouvre une
+[issue](https://github.com/AYmANTwill/ultimate-dj/issues) avec le message.
