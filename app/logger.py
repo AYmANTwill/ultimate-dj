@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
+import os
 import traceback
 from pathlib import Path
 
@@ -21,11 +22,30 @@ _MAX_BYTES = 2 * 1024 * 1024     # 2 MB per file
 _BACKUP_COUNT = 4                # → 5 files total (errors.log, .1, .2, .3, .4)
 
 
+class _SharedFile(logging.handlers.RotatingFileHandler):
+    """Windows refuses to rename a file another program holds. The stock
+    handler then drops every message, and each try pushes one more archive
+    out. Here the log simply keeps growing until it can be archived."""
+
+    def doRollover(self) -> None:
+        if self.stream:
+            self.stream.close()
+            self.stream = None
+        trial = self.baseFilename + ".moving"
+        try:
+            os.rename(self.baseFilename, trial)
+            os.rename(trial, self.baseFilename)
+        except OSError:
+            self.stream = self._open()
+            return
+        super().doRollover()
+
+
 def _get_logger() -> logging.Logger:
     logger = logging.getLogger("ultimatedj")
     if not logger.handlers:
         LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        fh = logging.handlers.RotatingFileHandler(
+        fh = _SharedFile(
             str(LOG_FILE), encoding="utf-8", mode="a",
             maxBytes=_MAX_BYTES, backupCount=_BACKUP_COUNT)
         fh.setFormatter(logging.Formatter(
