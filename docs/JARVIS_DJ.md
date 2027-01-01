@@ -291,7 +291,19 @@ au démarrage ou à Sync Library : avant, l'app gardait pour toujours celle du p
 5. **Oreille en direct** : MIDI relié à la petite fenêtre (`engine/follower.py`),
    qui compte alors les mesures avant la sortie. Set du 11/09 rejoué : place donnée
    74 % du temps, sûre 32 % (doute sur les boucles). À essayer avec le vrai FLX4.
-   Écoute de la sortie du PC : pas commencée.
+   **Oreille** (`engine/ear.py`, 01/01) : 12 secondes de son suffisent pour nommer le
+   morceau et l'endroit, sans connaître le tempo. Examen sur 599 morceaux, joués de
+   -5 à +5 % :
+
+   | 50 extraits de chaque | Juste | Muette | Faux |
+   |---|---|---|---|
+   | Un morceau seul | 43 (place à 1 s près : 38) | 7 | 0 |
+   | Deux morceaux ensemble | 23 (l'un des deux) | 25 | 1 |
+   | Morceau jamais appris | | 50 | 0 |
+
+   En direct elle écoutera sans arrêt : se taire un instant ne coûte rien. Reste : lui
+   apprendre toute la bibliothèque (en cours), capter le son du PC (un petit outil à
+   ajouter, avec l'accord de Twill), essayer avec le vrai FLX4.
 6. **Fenêtre** : version simple faite (`ui/copilot_window.py`, bouton « Petite
    fenêtre » dans Live) : morceau joué, 8 intentions, 3 propositions avec sortie,
    entrée et raison. La place dans le morceau est inconnue tant que l'écoute en

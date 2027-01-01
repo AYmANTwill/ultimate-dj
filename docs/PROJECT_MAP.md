@@ -341,6 +341,7 @@ A1 (dette la plus dangereuse) selon l'humeur de la session.
 
 | Date | Session | Changement |
 |---|---|---|
+| 2027-01-01 | Oreille | `engine/ear.py` : reconnaît un morceau de la bibliothèque et sa place en 12 s de son. 0 erreur sur 50 extraits seuls, 50 silences sur 50 morceaux inconnus. Pas encore reliée à l'app. |
 | 2027-01-01 | Étude des sets | `docs/ETUDE_SETS.md` : 219 010 tracklists, 3 132 sets au son connu, 2 enregistrements démontés avec leurs originaux. Collectes arrêtées définitivement à la demande de Twill. |
 | 2027-01-01 | Grilles suivies | `engine/grids.py` : alerte sur les grilles douteuses (colonne `grid_gap`), reprise des grilles corrigées dans Rekordbox, qui n'étaient jamais relues. |
 | 2027-01-01 | Calage sur de vrais morceaux | Outil : 2 ms d'erreur médiane sur 40 morceaux étirés. Grilles : 36 sur 450 jugées ne tombent pas sur le kick (`beatgrid.kick_offset`, `tools/check_grids.py`, liste dans `data/`, non publiée). |

@@ -20,6 +20,8 @@ uses [Semantic Versioning](https://semver.org/).
   with the controller connected it counts the bars before the exit
 - Recorded sets can be read back: where each track was entered and left
 - Live can record the DJ's spoken comments beside the set
+- An ear (engine only, not connected yet): twelve seconds of sound name the track
+  and the place in it, or nothing when unsure
 - After a recorded set, the app asks about long stretches with two basses
 - Doubtful beat grids are announced in the Mixer and the small window, and left out
   of prepared sets
