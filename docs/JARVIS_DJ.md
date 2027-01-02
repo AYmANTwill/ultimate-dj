@@ -292,17 +292,20 @@ au démarrage ou à Sync Library : avant, l'app gardait pour toujours celle du p
    qui compte alors les mesures avant la sortie. Set du 11/09 rejoué : place donnée
    74 % du temps, sûre 32 % (doute sur les boucles). À essayer avec le vrai FLX4.
    **Oreille** (`engine/ear.py`, 01/01) : 12 secondes de son suffisent pour nommer le
-   morceau et l'endroit, sans connaître le tempo. Examen sur 599 morceaux, joués de
-   -5 à +5 % :
+   morceau et l'endroit, sans connaître le tempo. Examen sur toute la bibliothèque (1 543
+   morceaux), joués de -5 à +5 %, environ une seconde de calcul :
 
-   | 50 extraits de chaque | Juste | Muette | Faux |
+   | 60 extraits de chaque | Juste | Muette | Faux |
    |---|---|---|---|
-   | Un morceau seul | 43 (place à 1 s près : 38) | 7 | 0 |
-   | Deux morceaux ensemble | 23 (l'un des deux) | 25 | 1 |
-   | Morceau jamais appris | | 50 | 0 |
+   | Un morceau seul (59) | 54 | 5 | 0 |
+   | Deux morceaux ensemble (59) | 39 (l'un des deux) | 20 | 0 |
+   | Morceau jamais appris (60) | 3 (même titre, autre fichier) | 56 | 1 |
 
-   En direct elle écoutera sans arrêt : se taire un instant ne coûte rien. Reste : lui
-   apprendre toute la bibliothèque (en cours), capter le son du PC (un petit outil à
+   Place dans le morceau, sur les 54 : 37 justes à 1 s près, 16 non dites (passages qui
+   se répètent), 1 fausse.
+
+   En direct elle écoutera sans arrêt : se taire un instant ne coûte rien. Reste :
+   capter le son du PC (un petit outil à
    ajouter, avec l'accord de Twill), essayer avec le vrai FLX4.
 6. **Fenêtre** : version simple faite (`ui/copilot_window.py`, bouton « Petite
    fenêtre » dans Live) : morceau joué, 8 intentions, 3 propositions avec sortie,
